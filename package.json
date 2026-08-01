@@ -3,13 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.3.14",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "npm run typegen && svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.worker.json",
+    "check": "bun run typegen && svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.worker.json",
     "typegen": "wrangler types",
-    "test": "node worker/room.test.mjs",
+    "test": "bun worker/room.test.mjs",
     "deploy": "vite build && wrangler deploy",
     "format": "prettier --write ."
   },

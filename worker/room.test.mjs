@@ -6,8 +6,8 @@
  * funcionar — dá para espiar o voto dos outros no devtools.
  *
  * Uso:
- *   npx wrangler dev --port 8787   (em um terminal)
- *   npm test                       (em outro)
+ *   bunx wrangler dev --port 8787   (em um terminal)
+ *   bun run test                    (em outro)
  */
 
 import WebSocket from "ws";

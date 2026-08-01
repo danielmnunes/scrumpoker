@@ -17,8 +17,8 @@ Bundle do cliente: **~53 kB / 20 kB gzip**, tudo incluído.
 ## Rodando localmente
 
 ```bash
-npm install
-npm run dev          # http://localhost:5173
+bun install
+bun run dev          # http://localhost:5173
 ```
 
 O plugin do Cloudflare para Vite roda o Worker e o Durable Object no mesmo
@@ -27,9 +27,9 @@ processo do dev server, então você não precisa de dois terminais.
 Outros comandos:
 
 ```bash
-npm run check        # svelte-check + tsc do Worker
-npm run build        # compila cliente e Worker para dist/
-npm run deploy       # build + wrangler deploy
+bun run check        # svelte-check + tsc do Worker
+bun run build        # compila cliente e Worker para dist/
+bun run deploy       # build + wrangler deploy
 ```
 
 ### Testes
@@ -37,8 +37,8 @@ npm run deploy       # build + wrangler deploy
 Testes de fumaça ponta a ponta contra um Worker de verdade (sem mocks):
 
 ```bash
-npx wrangler dev --port 8787   # em um terminal
-npm test                       # em outro
+bunx wrangler dev --port 8787   # em um terminal
+bun run test                    # em outro
 ```
 
 Cobrem o fluxo completo — entrar, votar, revelar, nova rodada — e a garantia
@@ -86,8 +86,8 @@ protegendo isso.
 ## Deploy
 
 ```bash
-npx wrangler login
-npm run deploy
+bunx wrangler login
+bun run deploy
 ```
 
 Fica em `scrumpoker.<subdominio>.workers.dev`. O mesmo Worker serve a SPA
