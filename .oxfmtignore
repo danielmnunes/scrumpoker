@@ -1,0 +1,4 @@
+**/*.md
+dist/**
+.wrangler/**
+worker-configuration.d.ts

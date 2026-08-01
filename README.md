@@ -28,6 +28,8 @@ Outros comandos:
 
 ```bash
 bun run check        # svelte-check + tsc do Worker
+bun run lint         # oxlint + eslint
+bun run format       # oxfmt
 bun run build        # compila cliente e Worker para dist/
 bun run deploy       # build + wrangler deploy
 ```

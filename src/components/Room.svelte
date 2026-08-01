@@ -29,11 +29,11 @@
   );
   const extremes = $derived.by(() => {
     const stats = room?.stats;
-    if (!stats || stats.consensus) return new Map<string, 'low' | 'high'>();
-    const map = new Map<string, 'low' | 'high'>();
+    const map: Record<string, 'low' | 'high'> = {};
+    if (!stats || stats.consensus) return map;
     if (stats.lowest && stats.highest && stats.lowest.value !== stats.highest.value) {
-      for (const id of stats.lowest.participantIds) map.set(id, 'low');
-      for (const id of stats.highest.participantIds) map.set(id, 'high');
+      for (const id of stats.lowest.participantIds) map[id] = 'low';
+      for (const id of stats.highest.participantIds) map[id] = 'high';
     }
     return map;
   });
@@ -182,7 +182,7 @@
               {participant}
               revealed={room?.revealed ?? false}
               isMe={participant.id === session.participantId}
-              extreme={extremes.get(participant.id) ?? null}
+              extreme={extremes[participant.id] ?? null}
               index={i}
             />
           {/each}

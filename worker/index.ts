@@ -1,6 +1,6 @@
-import { isValidRoomCode } from "../shared/protocol";
+import { isValidRoomCode } from '../shared/protocol'
 
-export { RoomDurableObject } from "./room";
+export { RoomDurableObject } from './room'
 
 /**
  * O Worker é deliberadamente fino: só valida o código da sala e encaminha a
@@ -11,35 +11,35 @@ export { RoomDurableObject } from "./room";
  */
 export default {
   async fetch(request, env): Promise<Response> {
-    const url = new URL(request.url);
+    const url = new URL(request.url)
 
-    if (url.pathname === "/api/health") {
-      return Response.json({ ok: true });
+    if (url.pathname === '/api/health') {
+      return Response.json({ ok: true })
     }
 
     // /api/room/:code/ws
-    const match = /^\/api\/room\/([^/]+)\/ws$/.exec(url.pathname);
+    const match = /^\/api\/room\/([^/]+)\/ws$/.exec(url.pathname)
     if (match) {
-      const code = decodeURIComponent(match[1]!).toUpperCase();
+      const code = decodeURIComponent(match[1]!).toUpperCase()
 
       if (!isValidRoomCode(code)) {
-        return new Response("Código de sala inválido", { status: 400 });
+        return new Response('Código de sala inválido', { status: 400 })
       }
-      if (request.headers.get("Upgrade") !== "websocket") {
-        return new Response("Esperado um upgrade para WebSocket", {
+      if (request.headers.get('Upgrade') !== 'websocket') {
+        return new Response('Esperado um upgrade para WebSocket', {
           status: 426,
-        });
+        })
       }
 
       // `getByName` deriva sempre o mesmo Durable Object a partir do código,
       // então todo mundo com o mesmo link cai na mesma sala.
-      const stub = env.ROOM.getByName(code);
+      const stub = env.ROOM.getByName(code)
 
-      const forwarded = new URL(request.url);
-      forwarded.searchParams.set("code", code);
-      return stub.fetch(new Request(forwarded, request));
+      const forwarded = new URL(request.url)
+      forwarded.searchParams.set('code', code)
+      return stub.fetch(new Request(forwarded, request))
     }
 
-    return new Response("Not found", { status: 404 });
+    return new Response('Not found', { status: 404 })
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Env>

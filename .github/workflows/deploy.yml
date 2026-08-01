@@ -17,6 +17,8 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
+      - run: bun run lint
+
       # Falha o deploy se os tipos não baterem — vale mais errar aqui do que
       # em produção.
       - run: bunx svelte-check --tsconfig ./tsconfig.app.json
