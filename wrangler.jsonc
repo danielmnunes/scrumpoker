@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "scrumpoker",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-07-28",
+
+  // A SPA compilada é servida como assets estáticos pelo mesmo Worker.
+  // `run_worker_first` garante que /api/* nunca é intercetado pelo fallback
+  // da SPA — sem isto, abrir /api/... no browser devolvia o index.html.
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOM",
+        "class_name": "RoomDurableObject",
+      },
+    ],
+  },
+
+  // `new_sqlite_classes` (e não `new_classes`) é obrigatório: no plano gratuito
+  // só existem Durable Objects com backend SQLite.
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RoomDurableObject"],
+    },
+  ],
+
+  "observability": {
+    "enabled": true,
+  },
+}
