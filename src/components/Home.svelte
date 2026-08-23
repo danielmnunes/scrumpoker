@@ -49,8 +49,7 @@
   </div>
 
   <footer>
-    © {new Date().getFullYear()} Scrum Poker · Sem contas · Sem rastreamento ·
-    Fornecido “como está”, sem garantias
+    © {new Date().getFullYear()} Scrum Poker
   </footer>
 </div>
 
