@@ -12,7 +12,7 @@ Sem cadastro, sem banco de dados, e hospedável a custo zero.
 | Estado     | Durable Objects (SQLite)       | Uma sala = um objeto: sem races, sem Redis, sem coordenação entre instâncias             |
 | Transporte | WebSockets com Hibernation API | Conexões abertas não custam duração enquanto ninguém fala                                |
 
-Bundle do cliente: **~53 kB / 20 kB gzip**, tudo incluído.
+Bundle do cliente: **~59 kB / 23 kB gzip**, tudo incluído.
 
 ## Rodando localmente
 
@@ -47,6 +47,8 @@ Cobrem o fluxo completo — entrar, votar, revelar, nova rodada — e a garantia
 central: **nenhum voto sai do servidor antes do reveal**. Cobrem também
 identidade, reconexão, mensagens inválidas e lotação. `LENTO=1 bun run test`
 espera ainda as carências reais de host e participantes (cerca de 2,5 min).
+
+O CI roda lint, tipos, build e estes testes em todo PR e antes de cada deploy.
 
 ## Como está organizado
 

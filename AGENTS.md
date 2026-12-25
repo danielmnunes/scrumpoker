@@ -33,9 +33,9 @@ bun run test
 
 `LENTO=1 bun run test` additionally waits out the real grace periods (~2.5 min); run it when touching host transfer, ghosts or the alarm.
 
-It picks a random room code per run and exits non-zero on failure. Point it elsewhere with `BASE_URL=ws://host:port`. Since it is one script, "run a single test" means editing/commenting `check(...)` calls — prefer adding new `check(...)` assertions to the existing flow rather than creating a parallel harness.
+It picks a random room code per run and exits non-zero on failure. Point it elsewhere with `BASE_URL=ws://host:port`. Since it is one script, "run a single test" means editing/commenting `check(...)` calls — prefer adding new `check(...)` assertions to the existing flow rather than creating a parallel harness. Before asserting, wait with `sync(...clients)` (or `leave()` for disconnects), never with a fixed pause: it is what keeps the test reliable enough to gate deploys.
 
-CI (`.github/workflows/deploy.yml`) runs lint + both typecheckers + build, then deploys on push to `main`. It does **not** run the smoke test.
+CI (`.github/workflows/deploy.yml`) runs `lint:ci` (no `--fix`, plus the format check), both typecheckers, the build and the smoke test on every PR and push to `main`; pushes to `main` then deploy that same build. The `LENTO=1` checks do **not** run in CI.
 
 ## Architecture
 

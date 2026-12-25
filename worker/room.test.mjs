@@ -21,6 +21,9 @@ const randomCode = () =>
   Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('')
 const CODE = randomCode()
 
+/** Resposta a um `join` repetido; ver `sync`. */
+const SYNC_REPLY = 'Você já entrou na sala.'
+
 let failures = 0
 
 function check(label, condition) {
@@ -32,7 +35,7 @@ function check(label, condition) {
 function connect(name, role = 'player', { code = CODE, token } = {}) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`${BASE}/api/room/${code}/ws`)
-    const client = { ws, name, states: [], last: null, participantId: null, token: null }
+    const client = { ws, name, states: [], last: null, participantId: null, token: null, syncs: [] }
 
     ws.addEventListener('message', (event) => {
       if (event.data === 'pong') return
@@ -44,6 +47,9 @@ function connect(name, role = 'player', { code = CODE, token } = {}) {
         resolve(client)
       } else if (msg.type === 'state') {
         client.last = msg.state
+      } else if (msg.type === 'error' && msg.message === SYNC_REPLY && client.syncs.length > 0) {
+        client.syncs.shift()()
+        return
       } else if (msg.type === 'error') {
         client.error = msg.message
         // Recusado ainda no `join`: não vai haver `welcome`.
@@ -64,7 +70,44 @@ const send = (client, msg) => client.ws.send(JSON.stringify(msg))
 /** Age sobre a rodada que o cliente está vendo, como faz a interface. */
 const act = (client, type, extra) => send(client, { type, round: client.last.round, ...extra })
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const settle = () => wait(250)
+/** Limite para falhar em vez de travar; num servidor saudável nunca é atingido. */
+const within = (promise, label, ms = 10_000) =>
+  Promise.race([
+    promise,
+    wait(ms).then(() => {
+      throw new Error(`tempo esgotado: ${label}`)
+    }),
+  ])
+
+/**
+ * Espera até que tudo o que estes clientes enviaram tenha sido processado e que
+ * todos tenham recebido o resultado.
+ *
+ * Uma pausa fixa falharia numa máquina lenta e, ao verificar que algo *não*
+ * aconteceu, passaria por engano. Aqui cada cliente manda um segundo `join`, que
+ * o servidor recusa sem alterar nada. Como cada conexão preserva a ordem, a
+ * resposta da primeira volta prova que as ações anteriores foram processadas; a
+ * da segunda, que os estados enviados por causa delas já chegaram.
+ */
+async function sync(...clients) {
+  for (let turn = 0; turn < 2; turn += 1) {
+    await Promise.all(
+      clients.map((client) => {
+        const reply = new Promise((resolve) => client.syncs.push(resolve))
+        send(client, { type: 'join', name: client.name, role: 'player' })
+        return within(reply, `sync de ${client.name}`)
+      }),
+    )
+  }
+}
+
+/** Fecha a conexão e espera que os outros fiquem sabendo. */
+async function leave(client, ...others) {
+  const closed = new Promise((resolve) => client.ws.addEventListener('close', resolve))
+  client.ws.close()
+  await within(closed, `saída de ${client.name}`)
+  await sync(...others)
+}
 const find = (client, id) => client.last.participants.find((p) => p.id === id)
 
 console.log(`Sala ${CODE} em ${BASE}\n`)
@@ -72,7 +115,7 @@ console.log(`Sala ${CODE} em ${BASE}\n`)
 const alice = await connect('Alice')
 const bob = await connect('Bob')
 const carol = await connect('Carol', 'observer')
-await settle()
+await sync(alice, bob, carol)
 
 check(
   'a primeira pessoa a entrar é host',
@@ -86,7 +129,7 @@ check('a sala tem 3 participantes', bob.last.participants.length === 3)
 
 act(alice, 'vote', { value: '5' })
 act(bob, 'vote', { value: '13' })
-await settle()
+await sync(alice, bob, carol)
 
 const beforeReveal = bob.last
 check('a rodada ainda não está revelada', beforeReveal.revealed === false)
@@ -102,11 +145,11 @@ check(
 )
 
 act(bob, 'reveal')
-await settle()
+await sync(alice, bob, carol)
 check('quem não é host não consegue revelar', bob.last.revealed === false)
 
 act(alice, 'reveal')
-await settle()
+await sync(alice, bob, carol)
 
 const revealed = bob.last
 check('o host consegue revelar', revealed.revealed === true)
@@ -128,7 +171,7 @@ check(
 )
 
 act(alice, 'reset')
-await settle()
+await sync(alice, bob, carol)
 check(
   'a nova rodada limpa os votos',
   bob.last.participants.every((p) => !p.hasVoted && p.vote === null),
@@ -136,20 +179,19 @@ check(
 check('o contador de rodada avança', bob.last.round === 2)
 
 act(bob, 'vote', { value: '99' })
-await settle()
+await sync(alice, bob, carol)
 check('cartas fora do baralho são rejeitadas', bob.error === 'Carta inválida.')
 
 // Consenso
 act(alice, 'vote', { value: '8' })
 act(bob, 'vote', { value: '8' })
-await settle()
+await sync(alice, bob, carol)
 act(alice, 'reveal')
-await settle()
+await sync(alice, bob, carol)
 check('consenso detectado', bob.last.stats.consensus === true)
 
 // Host sai -> transferência
-alice.ws.close()
-await settle()
+await leave(alice, bob, carol)
 check(
   'o host passa para quem ficou',
   bob.last.participants.find((p) => p.id === bob.participantId)?.isHost === true,
@@ -168,7 +210,7 @@ carol.ws.close()
   const ana = await connect('Ana', 'player', { code })
   const beto = await connect('Beto', 'player', { code })
   act(ana, 'vote', { value: '5' })
-  await settle()
+  await sync(ana, beto)
 
   check(
     'o token de reconexão nunca aparece no estado da sala',
@@ -181,18 +223,17 @@ carol.ws.close()
     impostor.participantId !== ana.participantId,
   )
   act(impostor, 'reveal')
-  await settle()
+  await sync(ana, beto, impostor)
   check(
     'o impostor não vira host nem renomeia ninguém',
     beto.last.revealed === false && find(beto, ana.participantId).name === 'Ana',
   )
 
   /* --- Reconexão do host --- */
-  ana.ws.close()
-  await settle()
+  await leave(ana, beto, impostor)
   check('um substituto conduz enquanto o host está fora', find(beto, beto.participantId).isHost)
   const back = await connect('Ana', 'player', { code, token: ana.token })
-  await settle()
+  await sync(back, beto, impostor)
   check(
     'com o token, a identidade e o voto voltam',
     back.participantId === ana.participantId && find(back, ana.participantId).hasVoted,
@@ -201,11 +242,11 @@ carol.ws.close()
 
   /* --- Rodadas e resultado --- */
   act(beto, 'vote', { value: '13' })
-  await settle()
+  await sync(back, beto, impostor)
   act(back, 'reveal')
-  await settle()
+  await sync(back, beto, impostor)
   send(beto, { type: 'setRole', role: 'observer' })
-  await settle()
+  await sync(back, beto, impostor)
   check(
     'virar observador depois do reveal não muda o resultado',
     back.last.stats.average === 9 && back.last.stats.distribution.length === 2,
@@ -213,10 +254,10 @@ carol.ws.close()
 
   act(back, 'reset')
   act(back, 'reset')
-  await settle()
+  await sync(back, beto, impostor)
   check('um reset duplicado avança só uma rodada', back.last.round === 2)
   send(back, { type: 'vote', value: '8', round: 1 })
-  await settle()
+  await sync(back, beto, impostor)
   check('um voto atrasado não conta na rodada seguinte', !find(back, ana.participantId).hasVoted)
 
   /* --- Mensagens inválidas --- */
@@ -233,7 +274,7 @@ carol.ws.close()
   ]
   const errorsBefore = back.states.filter((m) => m.type === 'error').length
   for (const raw of invalid) back.ws.send(raw)
-  await settle()
+  await sync(back, beto, impostor)
   check(
     'toda mensagem fora do protocolo é recusada com erro',
     back.states.filter((m) => m.type === 'error').length - errorsBefore === invalid.length,
@@ -283,7 +324,7 @@ if (process.env.LENTO) {
     ana.ws.close()
     await wait(33_000)
     const back = await connect('Ana', 'player', { code, token: ana.token })
-    await settle()
+    await sync(back, beto)
     check('depois da carência o cargo de host não volta', find(back, beto.participantId).isHost)
   }
 
@@ -294,11 +335,11 @@ if (process.env.LENTO) {
     const caio = await connect('Caio', 'player', { code })
     act(ana, 'vote', { value: '5' })
     act(beto, 'vote', { value: '13' })
-    await settle()
+    await sync(ana, beto, caio)
     act(ana, 'reveal')
-    await settle()
-    beto.ws.close()
-    caio.ws.close()
+    await sync(ana, beto, caio)
+    await leave(beto, ana)
+    await leave(caio, ana)
     await wait(124_000)
     check('quem saiu sem votar é removido', !find(ana, caio.participantId))
     check(
@@ -314,9 +355,9 @@ if (process.env.LENTO) {
     const code = randomCode()
     const ana = await connect('Ana', 'player', { code })
     act(ana, 'vote', { value: '5' })
-    await settle()
+    await sync(ana)
     act(ana, 'reveal')
-    await settle()
+    await sync(ana)
     ana.ws.close()
     await wait(124_000)
     const nova = await connect('Nova', 'player', { code })
