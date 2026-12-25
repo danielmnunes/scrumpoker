@@ -31,6 +31,8 @@ then, in another terminal:
 bun run test
 ```
 
+`LENTO=1 bun run test` additionally waits out the real grace periods (~2.5 min); run it when touching host transfer, ghosts or the alarm.
+
 It picks a random room code per run and exits non-zero on failure. Point it elsewhere with `BASE_URL=ws://host:port`. Since it is one script, "run a single test" means editing/commenting `check(...)` calls — prefer adding new `check(...)` assertions to the existing flow rather than creating a parallel harness.
 
 CI (`.github/workflows/deploy.yml`) runs lint + both typecheckers + build, then deploys on push to `main`. It does **not** run the smoke test.
@@ -47,15 +49,18 @@ Request flow: `worker/index.ts` is deliberately thin — it validates the room c
 
 Votes never leave the server before reveal. `RoomDurableObject.snapshot()` sends `hasVoted: true` but `vote: null` (and `stats: null`) until `revealed` is true — including the caller's own vote. Hiding votes only in the UI would make them readable in devtools, which defeats the point of planning poker. The smoke test asserts this; do not "simplify" `snapshot()` by sending votes early.
 
-Consequence on the client: `RoomSession.myVote` is a purely local echo so the selected card can be highlighted, reconciled in `#applyState` (cleared on a new `round`, cleared if the server says `hasVoted` is false, adopted from the server after reveal).
+Consequence on the client: `RoomSession.myVote` is a purely local echo so the selected card can be highlighted, derived in `#applyState` from `#choice` (the last pick made in this tab, tagged with its round). `#choice` is resent after every `welcome`, so a card picked offline is not lost; it is dropped on a new `round` or a new identity, and after reveal `myVote` is whatever the server counted. Do not clear it on `hasVoted: false`: that state may have left the server before the vote arrived.
+
+`parseClientMessage()` validates everything that arrives over the wire; a new message type needs a case there. `vote`, `clearVote`, `reveal` and `reset` carry the `round` they refer to, and the server silently ignores a stale one (duplicate click, late message).
 
 ### Durable Object specifics
 
 - **Hibernation.** Connections are accepted with `ctx.acceptWebSocket()`, so between messages the object is evicted from memory with sockets still open. Therefore room state must live in `ctx.storage` (`persist()` after every mutation), the `sessions` Map is rebuilt in the constructor from `ctx.getWebSockets()` + `deserializeAttachment()`, and per-socket identity is stored via `ws.serializeAttachment()`. Anything kept only in a field will be lost.
 - **Keep-alive.** `setWebSocketAutoResponse('ping' → 'pong')`; the client pings every 25 s. This is answered by the runtime without waking the object — don't turn it into a normal message handler.
-- **Ghosts.** Closing a tab marks `disconnectedAt`; an alarm (`GRACE_PERIOD_MS`, 2 min) removes stragglers and `deleteAll()`s an emptied room.
-- **Host.** First joiner; `fallbackHostId()` transfers to the longest-connected participant when the host is gone. `isHost()` gates reveal/reset/setStory.
-- **Reconnect identity.** The client stores `participantId` in `sessionStorage` and resends it on `join`, which restores the same member and their existing vote.
+- **Ghosts.** Closing a tab marks `disconnectedAt`; an alarm (`GRACE_PERIOD_MS`, 2 min) removes stragglers and `deleteAll()`s an emptied room. The constructor also marks members without a live socket, because `webSocketClose` never runs if the object crashed. There is one alarm per object: `scheduleAlarm()` always points it at the nearest deadline.
+- **Host.** First joiner. While the host is gone `isHost()` lets `fallbackHostId()` (longest-connected) act as substitute; `settleHost()` makes it permanent only after `HOST_GRACE_PERIOD_MS` (30 s). `isHost()` gates reveal/reset/setStory.
+- **Reconnect identity.** `welcome` carries a secret `token`, kept in `sessionStorage` and resent on `join`, which restores the same member and their existing vote. `Participant.id` is public, so it must never be accepted as proof of identity, and `token` must never enter `snapshot()`.
+- **Frozen result.** `stats` is computed once, on reveal. Members who voted are retained (`isRetained()`) until the next round, so the result doesn't change mid-discussion.
 
 ### Client
 

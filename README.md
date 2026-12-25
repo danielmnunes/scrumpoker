@@ -44,7 +44,9 @@ bun run test                    # em outro
 ```
 
 Cobrem o fluxo completo — entrar, votar, revelar, nova rodada — e a garantia
-central: **nenhum voto sai do servidor antes do reveal**.
+central: **nenhum voto sai do servidor antes do reveal**. Cobrem também
+identidade, reconexão, mensagens inválidas e lotação. `LENTO=1 bun run test`
+espera ainda as carências reais de host e participantes (cerca de 2,5 min).
 
 ## Como está organizado
 
@@ -78,12 +80,17 @@ protegendo isso.
 - **Keep-alive barato.** O cliente manda `"ping"` a cada 25 s. O runtime responde
   `"pong"` automaticamente sem acordar o objeto — mantém a conexão viva através
   de proxies sem custar duração.
-- **Reconexão.** O `participantId` fica no `sessionStorage`; ao reconectar o
-  servidor devolve a mesma identidade e o voto que já estava lá.
+- **Reconexão.** No `welcome` cada um recebe um token secreto, guardado no
+  `sessionStorage`; ao reconectar com ele, o servidor devolve a mesma identidade
+  e o voto que já estava lá. O `id` do participante é público e não serve para
+  isso. Uma carta escolhida sem conexão é enviada quando ela voltar.
 - **Fantasmas.** Quem fecha a aba fica marcado como offline e é removido por um
   alarme depois de 2 minutos. Sala vazia libera o armazenamento.
-- **Host.** É quem entrou primeiro. Se sair, passa automaticamente para quem
-  está conectado há mais tempo.
+- **Host.** É quem entrou primeiro. Se cair, quem está conectado há mais tempo
+  conduz a sala; o titular recupera o cargo se voltar em até 30 s.
+- **Resultado.** Votos e estatísticas são congelados no reveal: não mudam se
+  alguém sair ou virar observador durante a discussão.
+- **Limites.** Até 50 participantes por sala.
 
 ## Deploy
 

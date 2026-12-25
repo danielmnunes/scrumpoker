@@ -20,7 +20,9 @@ export default {
     // /api/room/:code/ws
     const match = /^\/api\/room\/([^/]+)\/ws$/.exec(url.pathname)
     if (match) {
-      const code = decodeURIComponent(match[1]!).toUpperCase()
+      // Sem `decodeURIComponent`: códigos válidos são só letras e dígitos, e ele
+      // lança exceção com sequências malformadas como `%E0%A4%A`.
+      const code = match[1]!.toUpperCase()
 
       if (!isValidRoomCode(code)) {
         return new Response('Código de sala inválido', { status: 400 })

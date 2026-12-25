@@ -1,7 +1,9 @@
 import { DurableObject } from 'cloudflare:workers'
 import {
+  CLOSE_ROOM_FULL,
   DEFAULT_DECK,
   numericValue,
+  parseClientMessage,
   type ClientMessage,
   type Participant,
   type Role,
@@ -12,11 +14,19 @@ import {
 
 /** Quanto tempo um participante desconectado fica na lista antes de ser removido. */
 const GRACE_PERIOD_MS = 2 * 60_000
+/** Quanto tempo o host pode ficar fora antes de perder o cargo de vez. */
+const HOST_GRACE_PERIOD_MS = 30_000
+/** Revisão de rotina: impede que uma sala que caiu fique guardada para sempre. */
+const IDLE_CHECK_MS = 6 * 60 * 60_000
+/** Cada mudança reenvia o estado a todos, então o custo cresce ao quadrado. */
+const MAX_PARTICIPANTS = 50
 const MAX_NAME_LENGTH = 32
 const MAX_STORY_LENGTH = 200
 
 interface Member {
   id: string
+  /** Prova de identidade ao reconectar. Só o próprio participante a conhece. */
+  token: string
   name: string
   role: Role
   /** Voto da rodada atual. Nunca sai do servidor antes do reveal. */
@@ -34,10 +44,14 @@ interface StoredRoom {
   round: number
   hostId: string | null
   members: Member[]
+  /** Calculadas uma única vez, no reveal: o resultado não muda se alguém sair. */
+  stats: Stats | null
 }
 
 interface Attachment {
-  participantId: string
+  code: string
+  /** `null` até a conexão mandar o `join`. */
+  participantId: string | null
 }
 
 function emptyRoom(code: string): StoredRoom {
@@ -49,6 +63,7 @@ function emptyRoom(code: string): StoredRoom {
     round: 1,
     hostId: null,
     members: [],
+    stats: null,
   }
 }
 
@@ -65,21 +80,31 @@ function emptyRoom(code: string): StoredRoom {
  */
 export class RoomDurableObject extends DurableObject<Env> {
   private room!: StoredRoom
-  private sessions = new Map<WebSocket, Attachment>()
+  private sessions = new Map<WebSocket, string>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
 
-    ctx.blockConcurrencyWhile(async () => {
-      this.room = (await ctx.storage.get<StoredRoom>('room')) ?? emptyRoom('')
-    })
-
     // Ao acordar da hibernação as conexões continuam abertas, mas o Map foi
     // perdido — reconstruímos a partir do que o runtime guardou.
     for (const ws of ctx.getWebSockets()) {
-      const attachment = ws.deserializeAttachment() as Attachment | null
-      if (attachment) this.sessions.set(ws, attachment)
+      const participantId = readAttachment(ws)?.participantId
+      if (participantId) this.sessions.set(ws, participantId)
     }
+
+    ctx.blockConcurrencyWhile(async () => {
+      this.room = migrate((await ctx.storage.get<StoredRoom>('room')) ?? emptyRoom(''))
+
+      // Se o objeto caiu sem que `webSocketClose` rodasse, há membros marcados
+      // como conectados sem conexão nenhuma. Sem isto nunca seriam removidos.
+      const lost = this.room.members.filter(
+        (m) => m.disconnectedAt === null && !this.hasLiveSocket(m.id),
+      )
+      if (lost.length === 0) return
+      for (const m of lost) m.disconnectedAt = Date.now()
+      await this.persist()
+      await this.scheduleAlarm()
+    })
 
     // Responde a "ping" com "pong" sem acordar o objeto: mantém as conexões
     // vivas através de proxies sem custar duração.
@@ -98,12 +123,6 @@ export class RoomDurableObject extends DurableObject<Env> {
       return new Response('Expected WebSocket upgrade', { status: 426 })
     }
 
-    // A sala só sabe o próprio código quando alguém informa.
-    if (!this.room.code && code) {
-      this.room.code = code
-      await this.persist()
-    }
-
     const pair = new WebSocketPair()
     const client = pair[0]
     const server = pair[1]
@@ -112,26 +131,30 @@ export class RoomDurableObject extends DurableObject<Env> {
     // hibernável.
     this.ctx.acceptWebSocket(server)
 
+    // O código fica na conexão, e não no storage, até alguém entrar de fato:
+    // abrir um socket e não fazer nada não deve deixar uma sala gravada.
+    writeAttachment(server, { code, participantId: null })
+
     return new Response(null, { status: 101, webSocket: client })
   }
 
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     if (typeof raw !== 'string') return
 
-    let msg: ClientMessage
-    try {
-      msg = JSON.parse(raw) as ClientMessage
-    } catch {
-      return this.sendError(ws, 'Mensagem inválida.')
-    }
+    const msg = parseClientMessage(raw)
+    if (!msg) return this.sendError(ws, 'Mensagem inválida.')
 
     if (msg.type === 'join') return this.handleJoin(ws, msg)
 
-    const session = this.sessions.get(ws)
-    if (!session) return this.sendError(ws, 'Você ainda não entrou na sala.')
+    const participantId = this.sessions.get(ws)
+    if (!participantId) return this.sendError(ws, 'Você ainda não entrou na sala.')
 
-    const member = this.findMember(session.participantId)
+    const member = this.findMember(participantId)
     if (!member) return this.sendError(ws, 'Participante desconhecido.')
+
+    // Ação de outra rodada: clique duplicado ou mensagem que chegou tarde. Não é
+    // erro de quem enviou, então é ignorada em silêncio.
+    if ('round' in msg && msg.round !== this.room.round) return
 
     switch (msg.type) {
       case 'vote': {
@@ -148,14 +171,19 @@ export class RoomDurableObject extends DurableObject<Env> {
       }
       case 'reveal': {
         if (!this.isHost(member.id)) return this.sendError(ws, 'Só o host pode revelar.')
+        if (this.room.revealed) return
         this.room.revealed = true
+        this.room.stats = computeStats(this.room.members, this.room.deck)
         break
       }
       case 'reset': {
         if (!this.isHost(member.id)) return this.sendError(ws, 'Só o host pode iniciar uma rodada.')
         for (const m of this.room.members) m.vote = null
         this.room.revealed = false
+        this.room.stats = null
         this.room.round += 1
+        // Quem saiu durante o resultado deixa de ser retido (ver `isRetained`).
+        await this.scheduleAlarm()
         break
       }
       case 'setStory': {
@@ -164,8 +192,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         break
       }
       case 'setRole': {
-        member.role = msg.role
-        if (msg.role === 'observer') member.vote = null
+        this.assignRole(member, msg.role)
         break
       }
       case 'rename': {
@@ -174,8 +201,6 @@ export class RoomDurableObject extends DurableObject<Env> {
         member.name = name
         break
       }
-      default:
-        return this.sendError(ws, 'Ação desconhecida.')
     }
 
     await this.persist()
@@ -183,6 +208,9 @@ export class RoomDurableObject extends DurableObject<Env> {
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
+    // Completa o handshake: sem esta resposta o cliente fica cerca de 10 s em
+    // `CLOSING`, sem perceber que caiu e sem tentar reconectar.
+    ws.close()
     await this.dropSession(ws)
   }
 
@@ -191,15 +219,17 @@ export class RoomDurableObject extends DurableObject<Env> {
   }
 
   /**
-   * Limpa participantes que ficaram desconectados além do período de carência.
-   * Sem isso a lista se encheria de fantasmas de quem fechou a aba.
+   * Remove quem ficou desconectado além da carência — sem isso a lista se
+   * encheria de fantasmas de quem fechou a aba — e passa o cargo de host adiante
+   * se ele não voltou a tempo.
    */
   override async alarm(): Promise<void> {
     const now = Date.now()
     const before = this.room.members.length
 
     this.room.members = this.room.members.filter(
-      (m) => m.disconnectedAt === null || now - m.disconnectedAt < GRACE_PERIOD_MS,
+      (m) =>
+        m.disconnectedAt === null || this.isRetained(m) || now - m.disconnectedAt < GRACE_PERIOD_MS,
     )
 
     if (this.room.members.length === 0) {
@@ -209,11 +239,12 @@ export class RoomDurableObject extends DurableObject<Env> {
       return
     }
 
-    if (this.room.members.length !== before) {
+    const hostChanged = this.settleHost(now)
+    if (hostChanged || this.room.members.length !== before) {
       await this.persist()
       this.broadcast()
     }
-    await this.scheduleCleanup()
+    await this.scheduleAlarm()
   }
 
   /* ---------------------------------------------------------------- */
@@ -224,20 +255,30 @@ export class RoomDurableObject extends DurableObject<Env> {
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: 'join' }>,
   ): Promise<void> {
+    // Um segundo `join` trocaria a identidade da conexão e deixaria a primeira
+    // para trás, sem ninguém para desconectá-la.
+    if (this.sessions.has(ws)) return this.sendError(ws, 'Você já entrou na sala.')
+
     const name = sanitizeName(msg.name)
     if (!name) return this.sendError(ws, 'Escolha um nome.')
 
-    // Reconexão: se o cliente trouxer um id que ainda existe, recupera a
+    // Reconexão: se o cliente trouxer um token que ainda existe, recupera a
     // identidade e o voto em vez de criar um participante novo.
-    let member = msg.participantId ? this.findMember(msg.participantId) : undefined
+    let member = msg.token ? this.room.members.find((m) => m.token === msg.token) : undefined
 
     if (member) {
       member.name = name
-      member.role = msg.role
       member.disconnectedAt = null
+      this.assignRole(member, msg.role)
     } else {
+      if (this.room.members.length >= MAX_PARTICIPANTS) {
+        this.sendError(ws, 'A sala está cheia.')
+        ws.close(CLOSE_ROOM_FULL, 'room full')
+        return
+      }
       member = {
         id: crypto.randomUUID(),
+        token: crypto.randomUUID(),
         name,
         role: msg.role,
         vote: null,
@@ -247,47 +288,69 @@ export class RoomDurableObject extends DurableObject<Env> {
       this.room.members.push(member)
     }
 
-    if (!this.room.hostId) this.room.hostId = member.id
+    // A sala só sabe o próprio código quando alguém entra.
+    if (!this.room.code) this.room.code = readAttachment(ws)?.code ?? ''
 
-    const attachment: Attachment = { participantId: member.id }
     // Guardado pelo runtime — sobrevive à hibernação do objeto.
-    ws.serializeAttachment(attachment)
-    this.sessions.set(ws, attachment)
+    writeAttachment(ws, { code: this.room.code, participantId: member.id })
+    this.sessions.set(ws, member.id)
+    this.settleHost(Date.now())
 
     await this.persist()
 
     this.send(ws, {
       type: 'welcome',
       participantId: member.id,
+      token: member.token,
       state: this.snapshot(),
     })
     this.broadcast(ws)
-    await this.scheduleCleanup()
+    await this.scheduleAlarm()
   }
 
   private async dropSession(ws: WebSocket): Promise<void> {
-    const session = this.sessions.get(ws)
+    // Se foi este fechamento que acordou o objeto, a conexão pode já não estar
+    // em `getWebSockets()` — e portanto no Map —, mas o attachment permanece.
+    const participantId = this.sessions.get(ws) ?? readAttachment(ws)?.participantId
     this.sessions.delete(ws)
-    if (!session) return
+    if (!participantId) return
 
-    const member = this.findMember(session.participantId)
+    const member = this.findMember(participantId)
     // Só marca como desconectado se não houver outra aba aberta.
     if (member && !this.hasLiveSocket(member.id)) {
-      member.disconnectedAt = Date.now()
-      if (this.room.hostId === member.id) {
-        this.room.hostId = this.fallbackHostId()
-      }
+      member.disconnectedAt ??= Date.now()
       await this.persist()
       this.broadcast()
-      await this.scheduleCleanup()
+      await this.scheduleAlarm()
     }
   }
 
-  private async scheduleCleanup(): Promise<void> {
-    const hasDisconnected = this.room.members.some((m) => m.disconnectedAt !== null)
-    if (!hasDisconnected) return
-    if ((await this.ctx.storage.getAlarm()) !== null) return
-    await this.ctx.storage.setAlarm(Date.now() + GRACE_PERIOD_MS + 1_000)
+  private assignRole(member: Member, role: Role): void {
+    member.role = role
+    // Depois do reveal o voto já faz parte do resultado e não é apagado.
+    if (role === 'observer' && !this.room.revealed) member.vote = null
+  }
+
+  /**
+   * Agenda o próximo prazo. Há um só alarme por objeto, por isso ele aponta
+   * sempre para o mais próximo — e existe enquanto houver alguém na sala.
+   */
+  private async scheduleAlarm(): Promise<void> {
+    const now = Date.now()
+    const deadlines = [now + IDLE_CHECK_MS]
+
+    for (const m of this.room.members) {
+      if (m.disconnectedAt !== null && !this.isRetained(m)) {
+        deadlines.push(m.disconnectedAt + GRACE_PERIOD_MS)
+      }
+    }
+
+    const host = this.room.hostId ? this.findMember(this.room.hostId) : undefined
+    if (host && host.disconnectedAt !== null && this.fallbackHostId()) {
+      deadlines.push(host.disconnectedAt + HOST_GRACE_PERIOD_MS)
+    }
+
+    await this.ctx.storage.setAlarm(Math.max(now, Math.min(...deadlines)))
   }
 
   /* ---------------------------------------------------------------- */
@@ -320,7 +383,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       storyTitle: this.room.storyTitle,
       revealed,
       participants,
-      stats: revealed ? computeStats(this.room.members, this.room.deck) : null,
+      stats: revealed ? this.room.stats : null,
       round: this.room.round,
     }
   }
@@ -334,17 +397,43 @@ export class RoomDurableObject extends DurableObject<Env> {
   }
 
   private hasLiveSocket(participantId: string): boolean {
-    for (const attachment of this.sessions.values()) {
-      if (attachment.participantId === participantId) return true
+    for (const id of this.sessions.values()) {
+      if (id === participantId) return true
     }
     return false
+  }
+
+  /**
+   * Quem votou continua na mesa até a próxima rodada, mesmo que saia: senão a
+   * carta sumiria no meio da discussão do resultado. Sem ninguém conectado não
+   * há discussão, e a sala volta a poder ser removida.
+   */
+  private isRetained(member: Member): boolean {
+    return this.room.revealed && member.vote !== null && this.sessions.size > 0
   }
 
   private isHostPresent(): boolean {
     return this.room.hostId !== null && this.hasLiveSocket(this.room.hostId)
   }
 
-  /** O participante conectado há mais tempo assume o host quando o host sai. */
+  /**
+   * Passa o cargo adiante se o host não voltou dentro da carência. Antes disso
+   * `isHost()` já deixa um substituto conduzir a sala, mas o titular recupera o
+   * cargo ao voltar: uma oscilação de rede não deve custar isso a ninguém.
+   */
+  private settleHost(now: number): boolean {
+    if (this.isHostPresent()) return false
+
+    const host = this.room.hostId ? this.findMember(this.room.hostId) : undefined
+    if (host && now - (host.disconnectedAt ?? now) < HOST_GRACE_PERIOD_MS) return false
+
+    const next = this.fallbackHostId()
+    if (!next) return false
+    this.room.hostId = next
+    return true
+  }
+
+  /** O participante conectado há mais tempo substitui o host ausente. */
   private fallbackHostId(): string | null {
     const candidates = this.room.members
       .filter((m) => this.hasLiveSocket(m.id))
@@ -391,11 +480,23 @@ export class RoomDurableObject extends DurableObject<Env> {
 /* Puro                                                               */
 /* ------------------------------------------------------------------ */
 
+function readAttachment(ws: WebSocket): Attachment | null {
+  return ws.deserializeAttachment() as Attachment | null
+}
+
+function writeAttachment(ws: WebSocket, attachment: Attachment): void {
+  ws.serializeAttachment(attachment)
+}
+
+/** Completa salas gravadas antes de existirem `token` e `stats`. */
+function migrate(room: StoredRoom): StoredRoom {
+  for (const m of room.members) m.token ??= crypto.randomUUID()
+  room.stats ??= room.revealed ? computeStats(room.members, room.deck) : null
+  return room
+}
+
 function sanitizeName(raw: string): string | null {
-  const name = String(raw ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_NAME_LENGTH)
+  const name = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME_LENGTH)
   return name.length > 0 ? name : null
 }
 

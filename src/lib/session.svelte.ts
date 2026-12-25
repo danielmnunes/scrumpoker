@@ -1,9 +1,10 @@
-import type {
-  ClientMessage,
-  Participant,
-  Role,
-  RoomState,
-  ServerMessage,
+import {
+  CLOSE_ROOM_FULL,
+  type ClientMessage,
+  type Participant,
+  type Role,
+  type RoomState,
+  type ServerMessage,
 } from '../../shared/protocol'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'closed'
@@ -21,7 +22,8 @@ function socketUrl(code: string): string {
  *
  * Nota sobre `myVote`: o servidor esconde os votos de todo mundo até o
  * reveal — inclusive o seu. Por isso guardamos localmente qual carta você
- * escolheu, só para destacá-la na UI.
+ * escolheu, para destacá-la na UI e para reenviá-la se a conexão cair: sem o
+ * reenvio, a tela mostraria uma carta e o reveal, outra.
  */
 export class RoomSession {
   state = $state<RoomState | null>(null)
@@ -38,16 +40,23 @@ export class RoomSession {
   #pingTimer: ReturnType<typeof setInterval> | null = null
   #retryTimer: ReturnType<typeof setTimeout> | null = null
   #disposed = false
-  #lastRound = 0
+  #token: string | null
+  /** Última escolha feita nesta aba e a rodada a que pertence. `null` = retirou. */
+  #choice: { round: number; value: string | null } | null = null
 
   constructor(code: string) {
     this.code = code
-    this.participantId = sessionStorage.getItem(`sp:pid:${code}`)
+    this.#token = sessionStorage.getItem(`sp:token:${code}`)
   }
 
   get me(): Participant | null {
     if (!this.state || !this.participantId) return null
     return this.state.participants.find((p) => p.id === this.participantId) ?? null
+  }
+
+  /** Dentro da sala: só a partir daqui o servidor aceita ações. */
+  get online(): boolean {
+    return this.status === 'open'
   }
 
   get isHost(): boolean {
@@ -74,20 +83,21 @@ export class RoomSession {
     this.#connect()
   }
 
+  /** Funciona mesmo offline: a escolha é reenviada quando a conexão voltar. */
   vote(value: string): void {
-    if (this.state?.revealed) return
+    if (!this.state || this.state.revealed) return
     // Otimista: destaca a carta na hora, o servidor confirma no próximo estado.
     this.myVote = this.myVote === value ? null : value
-    this.#send(this.myVote === null ? { type: 'clearVote' } : { type: 'vote', value })
+    this.#choice = { round: this.state.round, value: this.myVote }
+    this.#sendChoice()
   }
 
   reveal(): void {
-    this.#send({ type: 'reveal' })
+    if (this.state) this.#send({ type: 'reveal', round: this.state.round })
   }
 
   reset(): void {
-    this.myVote = null
-    this.#send({ type: 'reset' })
+    if (this.state) this.#send({ type: 'reset', round: this.state.round })
   }
 
   setStory(title: string): void {
@@ -95,8 +105,12 @@ export class RoomSession {
   }
 
   setRole(role: Role): void {
+    if (!this.online) return
     if (this.#identity) this.#identity.role = role
-    if (role === 'observer') this.myVote = null
+    if (role === 'observer') {
+      this.#choice = null
+      this.myVote = null
+    }
     this.#send({ type: 'setRole', role })
   }
 
@@ -125,15 +139,14 @@ export class RoomSession {
     this.#ws = ws
 
     ws.addEventListener('open', () => {
-      this.#attempt = 0
-      this.status = 'open'
-      this.error = null
-      this.#send({
+      const join: ClientMessage = {
         type: 'join',
         name: this.#identity!.name,
         role: this.#identity!.role,
-        ...(this.participantId ? { participantId: this.participantId } : {}),
-      })
+        ...(this.#token ? { token: this.#token } : {}),
+      }
+      // Direto no socket: `#send` só libera ações depois do `welcome`.
+      ws.send(JSON.stringify(join))
       this.#startPing()
     })
 
@@ -148,9 +161,13 @@ export class RoomSession {
       this.#handle(message)
     })
 
-    ws.addEventListener('close', () => {
+    ws.addEventListener('close', (event) => {
       this.#clearTimers()
       if (this.#disposed) return
+      if (event.code === CLOSE_ROOM_FULL) {
+        this.status = 'closed'
+        return
+      }
       this.#scheduleReconnect()
     })
 
@@ -162,9 +179,17 @@ export class RoomSession {
   #handle(message: ServerMessage): void {
     switch (message.type) {
       case 'welcome':
+        // Outra identidade: a carência expirou, ou a sala foi recriada e a
+        // rodada 1 de agora não é a rodada 1 em que a carta foi escolhida.
+        if (message.participantId !== this.participantId) this.#choice = null
         this.participantId = message.participantId
-        sessionStorage.setItem(`sp:pid:${this.code}`, message.participantId)
+        this.#token = message.token
+        sessionStorage.setItem(`sp:token:${this.code}`, message.token)
+        this.#attempt = 0
+        this.status = 'open'
+        this.error = null
         this.#applyState(message.state)
+        this.#sendChoice()
         break
       case 'state':
         this.#applyState(message.state)
@@ -176,20 +201,25 @@ export class RoomSession {
   }
 
   #applyState(state: RoomState): void {
-    // Rodada nova => a carta local deixa de fazer sentido.
-    if (state.round !== this.#lastRound) {
-      this.#lastRound = state.round
-      this.myVote = null
+    if (state.revealed) {
+      // Só o voto que o servidor contou interessa daqui em diante.
+      this.#choice = null
+      this.myVote = state.participants.find((p) => p.id === this.participantId)?.vote ?? null
+    } else {
+      // Rodada nova => a carta local deixa de fazer sentido. Na mesma rodada ela
+      // vale mesmo com `hasVoted: false`: o estado pode ter saído do servidor
+      // antes de o voto chegar lá.
+      if (this.#choice?.round !== state.round) this.#choice = null
+      this.myVote = this.#choice?.value ?? null
     }
-    // Reconexão: o servidor sabe se eu tinha votado, mas não me diz o quê.
-    // Se ele diz que não votei, limpo o destaque local.
-    const me = this.participantId
-      ? state.participants.find((p) => p.id === this.participantId)
-      : undefined
-    if (me && !me.hasVoted) this.myVote = null
-    if (state.revealed && me?.vote) this.myVote = me.vote
 
     this.state = state
+  }
+
+  #sendChoice(): void {
+    if (!this.#choice) return
+    const { round, value } = this.#choice
+    this.#send(value === null ? { type: 'clearVote', round } : { type: 'vote', value, round })
   }
 
   #scheduleReconnect(): void {
@@ -215,7 +245,7 @@ export class RoomSession {
   }
 
   #send(message: ClientMessage): void {
-    if (this.#ws?.readyState !== WebSocket.OPEN) return
+    if (!this.online || this.#ws?.readyState !== WebSocket.OPEN) return
     this.#ws.send(JSON.stringify(message))
   }
 }

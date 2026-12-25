@@ -8,6 +8,8 @@
  * Uso:
  *   bunx wrangler dev --port 8787   (em um terminal)
  *   bun run test                    (em outro)
+ *
+ * `LENTO=1 bun run test` também espera as carências reais (cerca de 2,5 min).
  */
 
 import WebSocket from 'ws'
@@ -15,10 +17,9 @@ import WebSocket from 'ws'
 const BASE = process.env.BASE_URL ?? 'ws://127.0.0.1:8787'
 // Mesmo alfabeto do servidor — sem 0/1/I/L/O, que são rejeitados de propósito.
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
-const CODE = Array.from(
-  { length: 6 },
-  () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)],
-).join('')
+const randomCode = () =>
+  Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('')
+const CODE = randomCode()
 
 let failures = 0
 
@@ -28,28 +29,31 @@ function check(label, condition) {
   console.log(`${ok ? '  ok' : 'FAIL'}  ${label}`)
 }
 
-function connect(name, role = 'player') {
+function connect(name, role = 'player', { code = CODE, token } = {}) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${BASE}/api/room/${CODE}/ws`)
-    const client = { ws, name, states: [], last: null, participantId: null }
+    const ws = new WebSocket(`${BASE}/api/room/${code}/ws`)
+    const client = { ws, name, states: [], last: null, participantId: null, token: null }
 
     ws.addEventListener('message', (event) => {
       if (event.data === 'pong') return
       const msg = JSON.parse(event.data)
       if (msg.type === 'welcome') {
         client.participantId = msg.participantId
+        client.token = msg.token
         client.last = msg.state
         resolve(client)
       } else if (msg.type === 'state') {
         client.last = msg.state
       } else if (msg.type === 'error') {
         client.error = msg.message
+        // Recusado ainda no `join`: não vai haver `welcome`.
+        if (!client.participantId) resolve(client)
       }
       client.states.push(msg)
     })
 
     ws.addEventListener('open', () => {
-      ws.send(JSON.stringify({ type: 'join', name, role }))
+      ws.send(JSON.stringify({ type: 'join', name, role, token }))
     })
     ws.addEventListener('error', reject)
     setTimeout(() => reject(new Error(`timeout ao conectar ${name}`)), 8000)
@@ -57,7 +61,11 @@ function connect(name, role = 'player') {
 }
 
 const send = (client, msg) => client.ws.send(JSON.stringify(msg))
-const settle = () => new Promise((r) => setTimeout(r, 250))
+/** Age sobre a rodada que o cliente está vendo, como faz a interface. */
+const act = (client, type, extra) => send(client, { type, round: client.last.round, ...extra })
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const settle = () => wait(250)
+const find = (client, id) => client.last.participants.find((p) => p.id === id)
 
 console.log(`Sala ${CODE} em ${BASE}\n`)
 
@@ -76,8 +84,8 @@ check(
 )
 check('a sala tem 3 participantes', bob.last.participants.length === 3)
 
-send(alice, { type: 'vote', value: '5' })
-send(bob, { type: 'vote', value: '13' })
+act(alice, 'vote', { value: '5' })
+act(bob, 'vote', { value: '13' })
 await settle()
 
 const beforeReveal = bob.last
@@ -93,11 +101,11 @@ check(
   beforeReveal.participants.find((p) => p.id === bob.participantId)?.vote === null,
 )
 
-send(bob, { type: 'reveal' })
+act(bob, 'reveal')
 await settle()
 check('quem não é host não consegue revelar', bob.last.revealed === false)
 
-send(alice, { type: 'reveal' })
+act(alice, 'reveal')
 await settle()
 
 const revealed = bob.last
@@ -119,7 +127,7 @@ check(
   revealed.stats.distribution.reduce((s, d) => s + d.count, 0) === 2,
 )
 
-send(alice, { type: 'reset' })
+act(alice, 'reset')
 await settle()
 check(
   'a nova rodada limpa os votos',
@@ -127,15 +135,15 @@ check(
 )
 check('o contador de rodada avança', bob.last.round === 2)
 
-send(bob, { type: 'vote', value: '99' })
+act(bob, 'vote', { value: '99' })
 await settle()
 check('cartas fora do baralho são rejeitadas', bob.error === 'Carta inválida.')
 
 // Consenso
-send(alice, { type: 'vote', value: '8' })
-send(bob, { type: 'vote', value: '8' })
+act(alice, 'vote', { value: '8' })
+act(bob, 'vote', { value: '8' })
 await settle()
-send(alice, { type: 'reveal' })
+act(alice, 'reveal')
 await settle()
 check('consenso detectado', bob.last.stats.consensus === true)
 
@@ -153,6 +161,173 @@ check(
 
 bob.ws.close()
 carol.ws.close()
+
+/* --- Identidade ---------------------------------------------------- */
+{
+  const code = randomCode()
+  const ana = await connect('Ana', 'player', { code })
+  const beto = await connect('Beto', 'player', { code })
+  act(ana, 'vote', { value: '5' })
+  await settle()
+
+  check(
+    'o token de reconexão nunca aparece no estado da sala',
+    typeof ana.token === 'string' && !JSON.stringify(beto.states).includes(ana.token),
+  )
+
+  const impostor = await connect('Impostor', 'player', { code, token: ana.participantId })
+  check(
+    'o id público de alguém não serve para assumir a identidade',
+    impostor.participantId !== ana.participantId,
+  )
+  act(impostor, 'reveal')
+  await settle()
+  check(
+    'o impostor não vira host nem renomeia ninguém',
+    beto.last.revealed === false && find(beto, ana.participantId).name === 'Ana',
+  )
+
+  /* --- Reconexão do host --- */
+  ana.ws.close()
+  await settle()
+  check('um substituto conduz enquanto o host está fora', find(beto, beto.participantId).isHost)
+  const back = await connect('Ana', 'player', { code, token: ana.token })
+  await settle()
+  check(
+    'com o token, a identidade e o voto voltam',
+    back.participantId === ana.participantId && find(back, ana.participantId).hasVoted,
+  )
+  check('o host recupera o cargo depois de uma oscilação', find(beto, ana.participantId).isHost)
+
+  /* --- Rodadas e resultado --- */
+  act(beto, 'vote', { value: '13' })
+  await settle()
+  act(back, 'reveal')
+  await settle()
+  send(beto, { type: 'setRole', role: 'observer' })
+  await settle()
+  check(
+    'virar observador depois do reveal não muda o resultado',
+    back.last.stats.average === 9 && back.last.stats.distribution.length === 2,
+  )
+
+  act(back, 'reset')
+  act(back, 'reset')
+  await settle()
+  check('um reset duplicado avança só uma rodada', back.last.round === 2)
+  send(back, { type: 'vote', value: '8', round: 1 })
+  await settle()
+  check('um voto atrasado não conta na rodada seguinte', !find(back, ana.participantId).hasVoted)
+
+  /* --- Mensagens inválidas --- */
+  const invalid = [
+    'null',
+    '[]',
+    '{',
+    '{"type":"setStory"}',
+    '{"type":"setStory","title":5}',
+    '{"type":"setRole","role":"admin"}',
+    '{"type":"reveal"}',
+    '{"type":"desconhecida"}',
+    JSON.stringify({ type: 'setStory', title: 'x'.repeat(5000) }),
+  ]
+  const errorsBefore = back.states.filter((m) => m.type === 'error').length
+  for (const raw of invalid) back.ws.send(raw)
+  await settle()
+  check(
+    'toda mensagem fora do protocolo é recusada com erro',
+    back.states.filter((m) => m.type === 'error').length - errorsBefore === invalid.length,
+  )
+  check('e a sala continua intacta', find(back, ana.participantId).role === 'player')
+
+  for (const c of [beto, impostor, back]) c.ws.close()
+}
+
+/* --- Lotação -------------------------------------------------------- */
+{
+  const code = randomCode()
+  const crowd = await Promise.all(
+    Array.from({ length: 50 }, (_, i) => connect(`P${i}`, 'player', { code })),
+  )
+  const extra = await connect('Extra', 'player', { code })
+  check(
+    'a sala recusa o 51º participante',
+    extra.participantId === null && extra.error === 'A sala está cheia.',
+  )
+  const again = await connect('P0', 'player', { code, token: crowd[0].token })
+  check('mas quem já estava consegue reconectar', again.participantId === crowd[0].participantId)
+  for (const c of [...crowd, again]) c.ws.close()
+}
+
+{
+  const solo = await connect('Solo', 'player', { code: randomCode() })
+  const closed = new Promise((r) => solo.ws.addEventListener('close', () => r(true)))
+  solo.ws.close()
+  check(
+    'o servidor responde ao fechamento sem demora',
+    await Promise.race([closed, wait(2_000).then(() => false)]),
+  )
+}
+
+const malformed = await fetch(`${BASE.replace(/^ws/, 'http')}/api/room/%E0%A4%A/ws`)
+check('uma URL malformada devolve 400', malformed.status === 400)
+
+/* --- Carências reais ------------------------------------------------ */
+if (process.env.LENTO) {
+  console.log('\nEsperando as carências (cerca de 2,5 min)...')
+
+  const hostGone = async () => {
+    const code = randomCode()
+    const ana = await connect('Ana', 'player', { code })
+    const beto = await connect('Beto', 'player', { code })
+    ana.ws.close()
+    await wait(33_000)
+    const back = await connect('Ana', 'player', { code, token: ana.token })
+    await settle()
+    check('depois da carência o cargo de host não volta', find(back, beto.participantId).isHost)
+  }
+
+  const voterGone = async () => {
+    const code = randomCode()
+    const ana = await connect('Ana', 'player', { code })
+    const beto = await connect('Beto', 'player', { code })
+    const caio = await connect('Caio', 'player', { code })
+    act(ana, 'vote', { value: '5' })
+    act(beto, 'vote', { value: '13' })
+    await settle()
+    act(ana, 'reveal')
+    await settle()
+    beto.ws.close()
+    caio.ws.close()
+    await wait(124_000)
+    check('quem saiu sem votar é removido', !find(ana, caio.participantId))
+    check(
+      'quem votou permanece enquanto o resultado está na mesa',
+      find(ana, beto.participantId)?.vote === '13' && ana.last.stats.average === 9,
+    )
+    act(ana, 'reset')
+    await wait(2_000)
+    check('e sai na rodada seguinte', !find(ana, beto.participantId))
+  }
+
+  const everyoneGone = async () => {
+    const code = randomCode()
+    const ana = await connect('Ana', 'player', { code })
+    act(ana, 'vote', { value: '5' })
+    await settle()
+    act(ana, 'reveal')
+    await settle()
+    ana.ws.close()
+    await wait(124_000)
+    const nova = await connect('Nova', 'player', { code })
+    check(
+      'uma sala abandonada é apagada, mesmo com a rodada revelada',
+      nova.last.participants.length === 1 && nova.last.revealed === false,
+    )
+  }
+
+  await Promise.all([hostGone(), voterGone(), everyoneGone()])
+}
 
 console.log(`\n${failures === 0 ? 'Todos os testes passaram.' : `${failures} teste(s) falharam.`}`)
 process.exit(failures === 0 ? 0 : 1)

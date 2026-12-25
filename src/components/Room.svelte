@@ -25,7 +25,10 @@
 
   const room = $derived(session.state);
   const canReveal = $derived(
-    session.isHost && !room?.revealed && session.players.some((p) => p.hasVoted),
+    session.online &&
+      session.isHost &&
+      !room?.revealed &&
+      session.players.some((p) => p.hasVoted),
   );
   const extremes = $derived.by(() => {
     const stats = room?.stats;
@@ -68,15 +71,28 @@
     }
   }
 
+  // Depois de clicar numa carta com o mouse o foco fica nela, mas o host ainda
+  // espera que Enter revele. Com o foco vindo do teclado, Enter é da carta.
+  let pointerFocus = false;
+
   function handleKeydown(event: KeyboardEvent) {
-    if (!joined || event.target instanceof HTMLInputElement) return;
-    if (event.key !== 'Enter' || !session.isHost) return;
+    if (event.key === 'Tab') pointerFocus = false;
+    // `repeat`: segurar a tecla revelaria e reiniciaria rodadas em sequência.
+    if (event.key !== 'Enter' || event.repeat || !joined || !session.isHost) return;
+
+    // Enter já aciona o controle focado; agir aqui também faria as duas coisas.
+    const control =
+      event.target instanceof Element ? event.target.closest('a, button, input') : null;
+    if (control && !(pointerFocus && control.closest('.deck'))) return;
+
     if (room?.revealed) session.reset();
     else if (canReveal) session.reveal();
+    else return;
+    event.preventDefault();
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onpointerdown={() => (pointerFocus = true)} />
 
 {#if !joined}
   <div class="gate">
@@ -138,10 +154,13 @@
           ? 'Conectado'
           : session.status === 'reconnecting'
             ? 'Reconectando'
-            : 'Conectando'}
+            : session.status === 'closed'
+              ? 'Desconectado'
+              : 'Conectando'}
       </span>
       <button
         class="btn btn-ghost btn-sm"
+        disabled={!session.online}
         onclick={() => session.setRole(session.me?.role === 'player' ? 'observer' : 'player')}
       >
         {session.me?.role === 'player' ? 'Mudar para observador' : 'Mudar para votante'}
@@ -160,6 +179,7 @@
           bind:value={storyDraft}
           oninput={onStoryInput}
           class="story-input"
+          readonly={!session.online}
           placeholder="Qual story vocês estão estimando?"
           maxlength="200"
           aria-label="Story a estimar"
@@ -192,7 +212,11 @@
       <div class="controls">
         {#if session.isHost}
           {#if room?.revealed}
-            <button class="btn btn-primary" onclick={() => session.reset()}>
+            <button
+              class="btn btn-primary"
+              disabled={!session.online}
+              onclick={() => session.reset()}
+            >
               Nova rodada
             </button>
           {:else}

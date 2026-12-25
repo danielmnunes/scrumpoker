@@ -66,13 +66,19 @@ export type ClientMessage =
       type: 'join'
       name: string
       role: Role
-      /** Reenviado ao reconectar para recuperar a identidade e o voto. */
-      participantId?: string
+      /**
+       * Segredo recebido no `welcome`, reenviado ao reconectar para recuperar a
+       * identidade e o voto. Não pode ser o `Participant.id`: esse vai para a
+       * sala inteira, e bastaria copiá-lo para votar no lugar de outra pessoa.
+       */
+      token?: string
     }
-  | { type: 'vote'; value: string }
-  | { type: 'clearVote' }
-  | { type: 'reveal' }
-  | { type: 'reset' }
+  // `round` diz a que rodada a ação se refere. Sem isso, um clique duplicado ou
+  // uma mensagem atrasada agiria sobre a rodada seguinte.
+  | { type: 'vote'; value: string; round: number }
+  | { type: 'clearVote'; round: number }
+  | { type: 'reveal'; round: number }
+  | { type: 'reset'; round: number }
   | { type: 'setStory'; title: string }
   | { type: 'setRole'; role: Role }
   | { type: 'rename'; name: string }
@@ -82,9 +88,64 @@ export type ClientMessage =
 /* ------------------------------------------------------------------ */
 
 export type ServerMessage =
-  | { type: 'welcome'; participantId: string; state: RoomState }
+  /** `token` só vai para o próprio participante — nunca entra em `RoomState`. */
+  | { type: 'welcome'; participantId: string; token: string; state: RoomState }
   | { type: 'state'; state: RoomState }
   | { type: 'error'; message: string }
+
+/** Código de fechamento quando a sala está cheia: o cliente não deve insistir. */
+export const CLOSE_ROOM_FULL = 4001
+
+/* ------------------------------------------------------------------ */
+/* Validação                                                           */
+/* ------------------------------------------------------------------ */
+
+/** Folga sobre a maior mensagem legítima (story de 200 caracteres). */
+const MAX_MESSAGE_LENGTH = 4096
+
+/**
+ * Lê uma mensagem do cliente, ou devolve `null` se ela não respeitar o
+ * protocolo. Os tipos de `ClientMessage` só valem para o nosso cliente: pela
+ * rede chega qualquer coisa.
+ */
+export function parseClientMessage(raw: string): ClientMessage | null {
+  if (raw.length > MAX_MESSAGE_LENGTH) return null
+
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof data !== 'object' || data === null) return null
+
+  const { type, name, role, token, value, title, round } = data as Record<string, unknown>
+
+  switch (type) {
+    case 'join':
+      if (typeof name !== 'string' || !isRole(role)) return null
+      return { type, name, role, ...(typeof token === 'string' ? { token } : {}) }
+    case 'vote':
+      if (typeof value !== 'string' || typeof round !== 'number') return null
+      return { type, value, round }
+    case 'clearVote':
+    case 'reveal':
+    case 'reset':
+      return typeof round === 'number' ? { type, round } : null
+    case 'setStory':
+      return typeof title === 'string' ? { type, title } : null
+    case 'setRole':
+      return isRole(role) ? { type, role } : null
+    case 'rename':
+      return typeof name === 'string' ? { type, name } : null
+    default:
+      return null
+  }
+}
+
+function isRole(value: unknown): value is Role {
+  return value === 'player' || value === 'observer'
+}
 
 /* ------------------------------------------------------------------ */
 /* Utilitários                                                         */
