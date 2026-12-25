@@ -34,7 +34,7 @@ Não existe modo claro.
 | `--color-gray-900` | `#1C1C1C` | Fundo base; texto sobre o verde |
 | `--color-gray-800` | `#2E2E2E` | Superfície de cartão            |
 | `--color-gray-700` | `#333333` | Bordas, divisores               |
-| `--color-gray-400` | `#888888` | Texto secundário, placeholders  |
+| `--color-gray-400` | `#999999` | Texto secundário, placeholders  |
 | `--color-gray-100` | `#EDEDED` | Texto principal                 |
 
 ### Border Hierarchy
@@ -54,7 +54,7 @@ proeminente:
 | Token             | Hex       | Uso                                             |
 | ----------------- | --------- | ----------------------------------------------- |
 | `--color-success` | `#3ECF8E` | Conexão ativa, consenso                         |
-| `--color-error`   | `#F66061` | Toast de erro, voto mais alto na divergência    |
+| `--color-error`   | `#F77374` | Toast de erro, voto mais alto na divergência    |
 | `--color-warning` | `#F4BD50` | Reconexão, host, voto mais baixo na divergência |
 
 ## Typography
@@ -67,8 +67,8 @@ proeminente:
 | Small   | `--text-small`   | Inter           | 14px    | 400  | 1.5        |
 | Code    | `--text-code`    | Source Code Pro | 14px    | 400  | 1.6        |
 
-Famílias em `--font-sans` e `--font-mono`, carregadas do Google Fonts no
-`index.html` com `display=swap`.
+Famílias em `--font-sans` e `--font-mono`, servidas pelo próprio domínio a partir
+de [`src/fonts.css`](./src/fonts.css), só com os subconjuntos latinos.
 
 **Monoespaçada se aplica a:** código da sala, valores das cartas (baralho e
 participantes), média/mediana/moda, contador de rodadas, badge de consenso.
@@ -145,7 +145,8 @@ carta selecionada preenche de verde com texto escuro e levanta 12px.
 ### Cabeçalho da sala
 
 48px de altura, borda inferior. Logo, divisor de 1px, código em mono e indicador
-de conexão (ponto de 6px: verde conectado, `warning` reconectando).
+de conexão (ponto de 6px: verde conectado, `warning` reconectando). Até 520px
+ficam o ícone, o código, o ponto e rótulos curtos nos botões.
 
 ### Painel de resultados
 
@@ -155,13 +156,17 @@ Métricas em grade de 4 com valores em mono 20px.
 
 ### Toast
 
-Fixo na parte de baixo, superfície com borda e texto em `--color-error`,
-`--shadow-md`.
+Fixo na parte de baixo, logo acima do baralho para não cobrir as cartas.
+Superfície com borda e texto em `--color-error`, `--shadow-md`. Some sozinho
+depois de 6 s.
 
 ## Do's and Don'ts
 
 ### Do
 
+- Manter contraste de pelo menos 4,5:1 em texto pequeno, medido sobre
+  `--color-surface` (o pior caso)
+- Dizer também em texto (`.visually-hidden`) o que só a cor ou um ícone mostra
 - Usar o verde apenas para estados positivos ou ativos: CTA primário, carta
   selecionada, quem já votou, consenso, conexão estabelecida
 - Comunicar profundidade pelo contraste das bordas, subindo na hierarquia

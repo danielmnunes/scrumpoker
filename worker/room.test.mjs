@@ -310,6 +310,19 @@ carol.ws.close()
   )
 }
 
+{
+  const page = await fetch(`${BASE.replace(/^ws/, 'http')}/r/${CODE}`)
+  const html = await page.text()
+  check(
+    'a página sai com CSP restrita ao próprio domínio',
+    page.headers.get('content-security-policy')?.startsWith("default-src 'self'"),
+  )
+  check(
+    'e não carrega nada de terceiros',
+    !/<(?:script|link)[^>]+(?:src|href)="(?:https?:)?\/\//.test(html),
+  )
+}
+
 const malformed = await fetch(`${BASE.replace(/^ws/, 'http')}/api/room/%E0%A4%A/ws`)
 check('uma URL malformada devolve 400', malformed.status === 400)
 

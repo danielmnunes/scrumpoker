@@ -16,8 +16,9 @@
 
   let name = $state(localStorage.getItem('sp:name') ?? '');
   let role = $state<Role>('player');
-  let joined = $state(false);
+  let joined = $state(session.resume());
   let copied = $state(false);
+  let deckHeight = $state(0);
 
   let storyEl = $state<HTMLInputElement>();
   let storyDraft = $state('');
@@ -30,6 +31,24 @@
       !room?.revealed &&
       session.players.some((p) => p.hasVoted),
   );
+  /** Lido por leitores de tela a cada mudança; na tela isso é dito pelas cartas. */
+  const announcement = $derived.by(() => {
+    if (!room) return '';
+    if (room.revealed) {
+      const { stats } = room;
+      if (!stats || stats.distribution.length === 0) return 'Cartas reveladas, sem votos.';
+      if (stats.consensus) return `Cartas reveladas. Consenso em ${stats.mode[0]}.`;
+      const range =
+        stats.lowest && stats.highest && stats.lowest.value !== stats.highest.value
+          ? ` Votos de ${stats.lowest.value} a ${stats.highest.value}, média ${stats.average}.`
+          : '';
+      return `Cartas reveladas.${range}`;
+    }
+    const active = session.players.filter((p) => p.connected);
+    const voted = active.filter((p) => p.hasVoted).length;
+    if (voted === 0) return `Rodada ${room.round}, aguardando votos.`;
+    return session.everyoneVoted ? 'Todos votaram.' : `${voted} de ${active.length} votaram.`;
+  });
   const extremes = $derived.by(() => {
     const stats = room?.stats;
     const map: Record<string, 'low' | 'high'> = {};
@@ -111,11 +130,11 @@
         autofocus
       />
 
-      <div class="roles">
+      <div class="roles" role="group" aria-label="Como participar">
         <button
           type="button"
-          class="role"
-          class:active={role === 'player'}
+          class={['role', { active: role === 'player' }]}
+          aria-pressed={role === 'player'}
           onclick={() => (role = 'player')}
         >
           <strong>Votar</strong>
@@ -123,8 +142,8 @@
         </button>
         <button
           type="button"
-          class="role"
-          class:active={role === 'observer'}
+          class={['role', { active: role === 'observer' }]}
+          aria-pressed={role === 'observer'}
           onclick={() => (role = 'observer')}
         >
           <strong>Observar</strong>
@@ -140,36 +159,44 @@
 {:else}
   <header>
     <div class="brand">
-      <a href="/" class="logo">
+      <a href="/" class="logo" onclick={() => session.leave()}>
         <img src="/favicon.svg" alt="" width="20" height="20" />
-        Scrum Poker
+        <span class="icon-label">Scrum Poker</span>
       </a>
       <span class="divider" aria-hidden="true"></span>
       <span class="code">{code}</span>
     </div>
     <div class="header-actions">
-      <span class="status" class:online={session.status === 'open'}>
+      <span class={['status', { online: session.status === 'open' }]} role="status">
         <span class="dot"></span>
-        {session.status === 'open'
+        <span class="icon-label"
+          >{session.status === 'open'
           ? 'Conectado'
           : session.status === 'reconnecting'
             ? 'Reconectando'
             : session.status === 'closed'
               ? 'Desconectado'
-              : 'Conectando'}
+              : 'Conectando'}</span
+        >
       </span>
       <button
         class="btn btn-ghost btn-sm"
         disabled={!session.online}
         onclick={() => session.setRole(session.me?.role === 'player' ? 'observer' : 'player')}
       >
-        {session.me?.role === 'player' ? 'Mudar para observador' : 'Mudar para votante'}
+        <span class="wide-only"
+          >{session.me?.role === 'player' ? 'Mudar para observador' : 'Mudar para votante'}</span
+        >
+        <span class="narrow-only">{session.me?.role === 'player' ? 'Observar' : 'Votar'}</span>
       </button>
       <button class="btn btn-default btn-sm" onclick={copyLink}>
-        {copied ? 'Link copiado' : 'Copiar link'}
+        <span class="wide-only">{copied ? 'Link copiado' : 'Copiar link'}</span>
+        <span class="narrow-only">{copied ? 'Copiado' : 'Copiar'}</span>
       </button>
     </div>
   </header>
+
+  <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
   <div class="room">
     <div class="story">
@@ -185,7 +212,7 @@
           aria-label="Story a estimar"
         />
       {:else}
-        <p class="story-text" class:empty={!room?.storyTitle}>
+        <p class={['story-text', { empty: !room?.storyTitle }]}>
           {room?.storyTitle || 'Sem story definida'}
         </p>
       {/if}
@@ -196,7 +223,7 @@
       {#if session.players.length === 0}
         <p class="muted empty-table">Ainda não há ninguém votando nesta sala.</p>
       {:else}
-        <div class="players">
+        <ul class="players">
           {#each session.players as participant, i (participant.id)}
             <PlayerCard
               {participant}
@@ -206,7 +233,7 @@
               index={i}
             />
           {/each}
-        </div>
+        </ul>
       {/if}
 
       <div class="controls">
@@ -245,13 +272,16 @@
 
     {#if session.observers.length > 0}
       <p class="observers muted">
-        Observando: {session.observers.map((o) => o.name).join(', ')}
+        Observando:
+        {#each session.observers as observer, i (observer.id)}{i > 0 ? ', ' : ' '}{observer.name}{#if observer.isHost}&nbsp;<span
+              class="host-mark"><span aria-hidden="true">★</span> host</span
+            >{/if}{/each}
       </p>
     {/if}
   </div>
 
   {#if session.me?.role === 'player'}
-    <footer>
+    <footer bind:offsetHeight={deckHeight}>
       <Deck
         deck={room?.deck ?? []}
         selected={session.myVote}
@@ -262,7 +292,13 @@
   {/if}
 
   {#if session.error}
-    <div class="toast" role="alert">{session.error}</div>
+    <div
+      class="toast"
+      role="alert"
+      style:--deck-height="{session.me?.role === 'player' ? deckHeight : 0}px"
+    >
+      {session.error}
+    </div>
   {/if}
 {/if}
 
@@ -370,6 +406,9 @@
   }
 
   .code {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-family: var(--font-mono);
     font-size: 13px;
     letter-spacing: 0.14em;
@@ -481,6 +520,9 @@
   }
 
   .players {
+    margin: 0;
+    padding: 0;
+    list-style: none;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
@@ -513,6 +555,11 @@
     font-size: 13px;
   }
 
+  .host-mark {
+    color: var(--color-warning);
+    white-space: nowrap;
+  }
+
   /* --- footer --- */
   footer {
     position: sticky;
@@ -529,7 +576,8 @@
   .toast {
     position: fixed;
     left: 50%;
-    bottom: var(--space-6);
+    /* Acima do baralho: o aviso não pode cobrir a carta que se quer clicar. */
+    bottom: calc(var(--deck-height) + var(--space-4));
     transform: translateX(-50%);
     padding: var(--space-2) var(--space-4);
     border-radius: var(--radius-md);
@@ -540,12 +588,44 @@
     box-shadow: var(--shadow-md);
   }
 
+  .narrow-only {
+    display: none;
+  }
+
   @media (max-width: 520px) {
+    .wide-only {
+      display: none;
+    }
+
+    .narrow-only {
+      display: inline;
+    }
+
+    /* Fora da vista, mas ainda lido: ali o ícone e o ponto dizem o mesmo. */
+    .icon-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .brand,
+    .header-actions {
+      gap: var(--space-2);
+    }
+
     header,
     .room,
     footer {
       padding-left: var(--space-4);
       padding-right: var(--space-4);
+    }
+
+    footer {
+      padding-top: var(--space-4);
+      padding-bottom: var(--space-4);
     }
   }
 </style>

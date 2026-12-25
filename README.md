@@ -12,7 +12,7 @@ Sem cadastro, sem banco de dados, e hospedável a custo zero.
 | Estado     | Durable Objects (SQLite)       | Uma sala = um objeto: sem races, sem Redis, sem coordenação entre instâncias             |
 | Transporte | WebSockets com Hibernation API | Conexões abertas não custam duração enquanto ninguém fala                                |
 
-Bundle do cliente: **~59 kB / 23 kB gzip**, tudo incluído.
+Bundle do cliente: **~65 kB / 25 kB gzip**, mais ~68 kB de fontes.
 
 ## Rodando localmente
 
@@ -85,7 +85,8 @@ protegendo isso.
 - **Reconexão.** No `welcome` cada um recebe um token secreto, guardado no
   `sessionStorage`; ao reconectar com ele, o servidor devolve a mesma identidade
   e o voto que já estava lá. O `id` do participante é público e não serve para
-  isso. Uma carta escolhida sem conexão é enviada quando ela voltar.
+  isso. Uma carta escolhida sem conexão é enviada quando ela voltar. Um F5 volta
+  direto à sala; o formulário só reaparece para quem sai pelo logo.
 - **Fantasmas.** Quem fecha a aba fica marcado como offline e é removido por um
   alarme depois de 2 minutos. Sala vazia libera o armazenamento.
 - **Host.** É quem entrou primeiro. Se cair, quem está conectado há mais tempo
@@ -93,6 +94,10 @@ protegendo isso.
 - **Resultado.** Votos e estatísticas são congelados no reveal: não mudam se
   alguém sair ou virar observador durante a discussão.
 - **Limites.** Até 50 participantes por sala.
+- **Privacidade.** Nada é carregado de terceiros, nem as fontes. A CSP em
+  `public/_headers` impede que isso mude sem querer.
+- **Prévia do link.** `og:image` em `index.html` precisa de endereço absoluto:
+  atualize-o ao mudar de domínio.
 
 ## Deploy
 

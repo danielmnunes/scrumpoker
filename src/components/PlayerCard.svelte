@@ -16,27 +16,51 @@
   } = $props();
 
   const flipped = $derived(revealed && participant.vote !== null);
+
+  // Voto, extremo, host e conexão são mostrados só por cor, posição ou ícone;
+  // este texto é o que leitores de tela recebem no lugar disso.
+  const summary = $derived(
+    [
+      participant.isHost && 'host',
+      !participant.connected && 'offline',
+      flipped
+        ? `votou ${participant.vote}`
+        : revealed
+          ? 'não votou'
+          : participant.hasVoted
+            ? 'já votou'
+            : 'ainda não votou',
+      extreme === 'low' && 'voto mais baixo',
+      extreme === 'high' && 'voto mais alto',
+    ]
+      .filter(Boolean)
+      .join(', '),
+  );
 </script>
 
-<div class="slot" class:offline={!participant.connected}>
-  <div class="card-wrap">
+<li class={['slot', { offline: !participant.connected }]}>
+  <div class="card-wrap" aria-hidden="true">
     <div
-      class="card"
-      class:flipped
-      class:voted={participant.hasVoted}
-      class:low={extreme === 'low'}
-      class:high={extreme === 'high'}
+      class={[
+        'card',
+        {
+          flipped,
+          voted: participant.hasVoted,
+          low: extreme === 'low',
+          high: extreme === 'high',
+        },
+      ]}
       style="--delay: {index * 55}ms"
     >
       <div class="inner">
-        <div class="face front" aria-hidden={flipped}>
+        <div class="face front">
           {#if participant.hasVoted}
             <span class="mark"></span>
           {:else}
             <span class="waiting">···</span>
           {/if}
         </div>
-        <div class="face back" aria-hidden={!flipped}>
+        <div class="face back">
           <span class="value">{participant.vote}</span>
         </div>
       </div>
@@ -49,7 +73,8 @@
 
   <p class="name" title={participant.name}>{participant.name}</p>
   {#if isMe}<span class="you">você</span>{/if}
-</div>
+  <span class="visually-hidden">{summary}</span>
+</li>
 
 <style>
   /*
@@ -64,15 +89,20 @@
     gap: var(--space-2);
     min-width: 76px;
     max-width: 116px;
-    transition: opacity 0.2s ease;
-  }
-
-  .slot.offline {
-    opacity: 0.35;
   }
 
   .card-wrap {
     position: relative;
+    transition: opacity 0.2s ease;
+  }
+
+  /* Só a carta esmaece: o nome de quem caiu precisa continuar legível. */
+  .slot.offline .card-wrap {
+    opacity: 0.35;
+  }
+
+  .slot.offline .name {
+    color: var(--color-gray-400);
   }
 
   .card {

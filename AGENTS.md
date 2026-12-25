@@ -68,7 +68,11 @@ Svelte 5 runes, no framework router or store library:
 
 - `src/lib/router.svelte.ts` — ~15-line router; `App.svelte` matches `/r/:CODE` and renders `Room`, otherwise `Home`.
 - `src/lib/session.svelte.ts` — `RoomSession` owns the socket, exponential-backoff reconnect, ping timer, and all reactive state (`$state` fields plus derived getters like `me`, `isHost`, `everyoneVoted`). Components read from a session instance; they don't open sockets themselves.
-- `src/components/` — `Home`, `Room`, `Deck`, `PlayerCard`, `Results`.
+- `src/components/` — `Home`, `Room`, `InvalidRoom`, `Deck`, `PlayerCard`, `Results`.
+
+Per-room `sessionStorage` keys: `sp:token:` (identity proof), `sp:me:` (name and role, lets `resume()` skip the form after F5; removed by `leave()`), `sp:choice:` (last pick, so the highlight survives F5). A socket can look `OPEN` long after the network is gone, so every ping expects an answer within `PONG_TIMEOUT_MS`; `#abandon()` replaces a silent one.
+
+`public/_headers` sets a CSP of `default-src 'self'`: any external or inline resource is blocked in production, so check there when something loads in dev but not after deploy.
 
 ## Conventions
 

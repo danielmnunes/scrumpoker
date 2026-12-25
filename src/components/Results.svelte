@@ -20,8 +20,7 @@
       <div class="bar">
         <div class="track">
           <div
-            class="fill"
-            class:top={item.count === peak}
+            class={['fill', { top: item.count === peak }]}
             style="height: {(item.count / peak) * 100}%"
           ></div>
         </div>
@@ -103,7 +102,9 @@
     flex-direction: column;
     align-items: center;
     gap: var(--space-1);
-    width: 40px;
+    /* Encolhe no celular: com o baralho todo votado, 11 barras não cabem. */
+    flex: 0 1 40px;
+    min-width: 0;
   }
 
   .track {
@@ -189,6 +190,10 @@
   }
 
   @media (max-width: 520px) {
+    .bars {
+      gap: var(--space-1);
+    }
+
     .figures {
       grid-template-columns: repeat(2, 1fr);
     }

@@ -15,8 +15,7 @@
 <div class="deck" role="group" aria-label="Baralho">
   {#each deck as value (value)}
     <button
-      class="card"
-      class:selected={selected === value}
+      class={['card', { selected: selected === value }]}
       {disabled}
       aria-pressed={selected === value}
       onclick={() => onpick(value)}
@@ -69,6 +68,11 @@
   }
 
   @media (max-width: 520px) {
+    /* Seis cartas por linha mesmo em 320px: o baralho todo em duas linhas. */
+    .deck {
+      gap: var(--space-1);
+    }
+
     .card {
       width: 44px;
       height: 62px;

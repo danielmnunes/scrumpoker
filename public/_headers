@@ -1,0 +1,7 @@
+# Aplicado pela Cloudflare aos assets estáticos (a API não passa por aqui).
+# Tudo vem do próprio domínio: um recurso externo novo precisa ser liberado aqui.
+/*
+  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

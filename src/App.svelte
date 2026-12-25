@@ -1,6 +1,8 @@
 <script lang="ts">
   import Home from './components/Home.svelte';
+  import InvalidRoom from './components/InvalidRoom.svelte';
   import Room from './components/Room.svelte';
+  import { isValidRoomCode } from '../shared/protocol';
   import { router } from './lib/router.svelte';
 
   const roomCode = $derived(
@@ -9,7 +11,9 @@
 </script>
 
 <main>
-  {#if roomCode}
+  {#if roomCode && !isValidRoomCode(roomCode)}
+    <InvalidRoom code={roomCode} />
+  {:else if roomCode}
     {#key roomCode}
       <Room code={roomCode} />
     {/key}
