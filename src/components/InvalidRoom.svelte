@@ -1,8 +1,12 @@
 <script lang="ts">
+  import { COLORS } from '../lib/looks';
+  import Buddy from './Buddy.svelte';
+
   let { code }: { code: string } = $props();
 </script>
 
 <div class="page">
+  <div class="lost"><Buddy color={COLORS[3]} mood="thinking" card="?" /></div>
   <h1>Código de sala inválido</h1>
   <p class="muted">
     <span class="code">{code}</span> não é o código de uma sala. Confira o link com quem o enviou ou
@@ -23,23 +27,30 @@
     text-align: center;
   }
 
+  .lost {
+    width: 140px;
+    margin-bottom: var(--space-4);
+  }
+
   h1 {
-    font-size: 20px;
+    font-size: 28px;
   }
 
   p {
-    max-width: 360px;
+    max-width: 420px;
     margin: 0 0 var(--space-2);
-    font-size: var(--text-small);
+    font-size: var(--text-body);
   }
 
   .code {
-    font-family: var(--font-mono);
     color: var(--color-text);
     overflow-wrap: anywhere;
   }
 
   a {
+    padding: 12px 28px;
+    border-radius: 999px;
+    font-size: 18px;
     text-decoration: none;
   }
 </style>

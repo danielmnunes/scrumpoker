@@ -1,50 +1,46 @@
 /**
- * Design system — Supabase (ver DESIGN.md)
+ * Design system — Turma (ver DESIGN.md)
  *
- * Dark-first, sem modo claro. A profundidade vem do contraste das bordas e não
- * de sombras: por isso a hierarquia `--border` → `--border-strong` faz mais
- * trabalho aqui do que os tokens de elevação, que ficam reservados a elementos
- * verdadeiramente flutuantes (modais, toasts).
- *
- * O verde é o único acento e só marca estados positivos ou ativos. Ações
- * destrutivas usam `--color-error`.
+ * Claro e chapado, como um recorte de papel: céu, chão e cartas brancas. As
+ * cores vivas pertencem às pessoas (`src/lib/looks.ts`); a interface fica em
+ * azul-marinho e branco para não disputar atenção com elas.
  */
 
 :root {
-  /* Primary */
-  --color-brand: #3ecf8e;
-  --color-brand-hover: #4fdb9b;
-  --color-brand-active: #34b87d;
-  --color-bg: #1c1c1c;
-  --color-surface: #2e2e2e;
-  --color-text: #ededed;
-  --color-border: #333333;
+  /* Cena */
+  --color-bg: #cfe8f5;
+  --color-ground: #8fd19e;
+  --color-surface: #ffffff;
 
-  /* Neutrals */
-  --color-gray-900: #1c1c1c;
-  --color-gray-800: #2e2e2e;
-  --color-gray-700: #333333;
-  --color-gray-400: #999999;
-  --color-gray-100: #ededed;
+  /* Texto e ação */
+  --color-text: #1c2350;
+  --color-text-muted: #4c5a80;
+  --color-brand: #1c2350;
+  --color-brand-hover: #2f3a7a;
+  --color-brand-active: #11163a;
+  --color-on-brand: #ffffff;
 
-  /* Hierarquia de bordas: discreta → padrão → proeminente */
-  --color-border-subtle: #242424;
-  --color-border-strong: #393939;
+  /* Bordas */
+  --color-border: #b4d3e4;
+  --color-border-strong: #86aec5;
 
   /* Semantic */
-  --color-success: #3ecf8e;
-  --color-error: #f77374;
-  --color-warning: #f4bd50;
+  --color-success: #13805a;
+  --color-error: #b8263f;
+  --color-warning: #8f5200;
+
+  /* Contorno das cartas extremas: não são texto, podem ser mais vivos. */
+  --color-low: #ffb020;
+  --color-high: #e2405a;
 
   /* Typography */
-  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Source Code Pro Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans:
+    'Fredoka Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
   --text-display: 48px;
   --text-heading: 32px;
   --text-body: 16px;
   --text-small: 14px;
-  --text-code: 14px;
 
   /* Spacing */
   --space-1: 4px;
@@ -54,17 +50,15 @@
   --space-8: 32px;
 
   /* Radius */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 16px;
+  --radius-xl: 28px;
 
-  /* Elevation — usar com parcimónia */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  /* Só o aviso flutua; todo o resto é chapado. */
+  --shadow-md: 0 4px 16px rgba(28, 35, 80, 0.2);
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 * {
@@ -114,11 +108,6 @@ input {
   color: inherit;
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-code);
-}
-
 /* ------------------------------------------------------------------ */
 /* Buttons                                                            */
 /* ------------------------------------------------------------------ */
@@ -146,11 +135,11 @@ input {
   cursor: not-allowed;
 }
 
-/* Verde apenas para a ação positiva principal. */
+/* Uma só por tela. */
 .btn-primary {
   background: var(--color-brand);
   border-color: var(--color-brand);
-  color: var(--color-gray-900);
+  color: var(--color-on-brand);
   font-weight: 600;
 }
 
@@ -164,7 +153,6 @@ input {
   border-color: var(--color-brand-active);
 }
 
-/* Secundário: superfície com borda — a profundidade vem do contraste. */
 .btn-default {
   background: var(--color-surface);
   border-color: var(--color-border-strong);
@@ -172,13 +160,13 @@ input {
 }
 
 .btn-default:hover:not(:disabled) {
-  border-color: #4a4a4a;
+  border-color: var(--color-text-muted);
 }
 
 .btn-ghost {
   background: transparent;
   border-color: var(--color-border);
-  color: var(--color-gray-400);
+  color: var(--color-text-muted);
 }
 
 .btn-ghost:hover:not(:disabled) {
@@ -206,20 +194,19 @@ input {
   transition: border-color 0.15s ease;
 }
 
-/* Sem glow: no foco a borda passa a verde e é só isso. */
 .input:focus {
   border-color: var(--color-brand);
 }
 
 .input::placeholder {
-  color: var(--color-gray-400);
+  color: var(--color-text-muted);
 }
 
 .label {
   display: block;
   font-size: 13px;
   font-weight: 500;
-  color: var(--color-gray-400);
+  color: var(--color-text-muted);
   margin-bottom: var(--space-1);
 }
 
@@ -228,7 +215,7 @@ input {
 /* ------------------------------------------------------------------ */
 
 .muted {
-  color: var(--color-gray-400);
+  color: var(--color-text-muted);
 }
 
 /* Fora da vista, mas lido por leitores de tela. */
@@ -242,18 +229,12 @@ input {
   white-space: nowrap;
 }
 
-.panel {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-}
-
 :focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
 
-/* Inputs já usam borda verde no foco — outline duplicaria o anel. */
+/* Inputs já usam a borda no foco — outline duplicaria o anel. */
 .input:focus-visible {
   outline: none;
 }

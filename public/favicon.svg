@@ -1,22 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Scrum Poker">
-  <rect
-    x="16"
-    y="8"
-    width="32"
-    height="48"
-    rx="5"
-    stroke="#3ECF8E"
-    stroke-width="3"
-  />
-  <text
-    x="32"
-    y="38"
-    text-anchor="middle"
-    font-family="ui-monospace, 'Source Code Pro', Menlo, monospace"
-    font-size="22"
-    font-weight="600"
-    fill="#3ECF8E"
-  >8</text>
-  <circle cx="22.5" cy="15.5" r="1.6" fill="#3ECF8E" />
-  <circle cx="41.5" cy="48.5" r="1.6" fill="#3ECF8E" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Scrum Poker">
+  <path d="M6 62V30a24 24 0 0 1 48 0v32z" fill="#ff8f66" />
+  <circle cx="21" cy="28" r="7" fill="#fff" />
+  <circle cx="39" cy="28" r="7" fill="#fff" />
+  <circle cx="21" cy="28" r="3.6" fill="#1c2350" />
+  <circle cx="39" cy="28" r="3.6" fill="#1c2350" />
+  <rect x="37" y="36" width="22" height="27" rx="5" fill="#1c2350" stroke="#fff" stroke-width="3" transform="rotate(-4 48 49)" />
 </svg>

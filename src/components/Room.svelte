@@ -3,8 +3,10 @@
   import type { Role } from '../../shared/protocol';
   import { RoomSession } from '../lib/session.svelte';
   import Deck from './Deck.svelte';
-  import PlayerCard from './PlayerCard.svelte';
   import Results from './Results.svelte';
+
+  import Buddy from './Buddy.svelte';
+  import Crowd from './Crowd.svelte';
 
   let { code }: { code: string } = $props();
 
@@ -109,12 +111,24 @@
     else return;
     event.preventDefault();
   }
+
+  /** Quem ainda falta: é a pergunta que o time faz enquanto espera. */
+  const missing = $derived(session.players.filter((p) => p.connected && !p.hasVoted));
+  const votedCount = $derived(session.players.filter((p) => p.hasVoted).length);
 </script>
 
 <svelte:window onkeydown={handleKeydown} onpointerdown={() => (pointerFocus = true)} />
 
 {#if !joined}
   <div class="gate">
+    <!-- Ainda sem cor: ela é sorteada para cada pessoa ao entrar. -->
+    <div class="newcomer">
+      <Buddy
+        color="var(--color-border)"
+        mood={name.trim() ? 'happy' : 'thinking'}
+        card={role === 'player' ? 'down' : null}
+      />
+    </div>
     <form class="gate-card" onsubmit={submitJoin}>
       <h1>Entrar na sala</h1>
       <p class="room-code">{code}</p>
@@ -198,7 +212,7 @@
 
   <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
-  <div class="room">
+  <div class="scene">
     <div class="story">
       {#if session.isHost}
         <input
@@ -219,23 +233,36 @@
       <span class="round">rodada {room?.round ?? 1}</span>
     </div>
 
-    <div class="panel table">
-      {#if session.players.length === 0}
-        <p class="muted empty-table">Ainda não há ninguém votando nesta sala.</p>
-      {:else}
-        <ul class="players">
-          {#each session.players as participant, i (participant.id)}
-            <PlayerCard
-              {participant}
-              revealed={room?.revealed ?? false}
-              isMe={participant.id === session.participantId}
-              extreme={extremes[participant.id] ?? null}
-              index={i}
-            />
-          {/each}
-        </ul>
-      {/if}
+    {#if room?.revealed && room.stats}
+      <Results stats={room.stats} players={session.players} />
+    {:else if session.players.length > 0}
+      <p class="mood">
+        {#if session.everyoneVoted}
+          Todo mundo votou. Hora de revelar!
+        {:else if votedCount === 0}
+          Todo mundo pensando…
+        {:else if missing.length === 1}
+          Só falta {missing[0]?.name}
+        {:else}
+          {votedCount} de {session.players.length} já votaram
+        {/if}
+      </p>
+    {/if}
 
+    {#if session.players.length === 0}
+      <p class="mood">Ainda não há ninguém votando nesta sala.</p>
+    {:else}
+      <Crowd
+        players={session.players}
+        deck={room?.deck ?? []}
+        revealed={room?.revealed ?? false}
+        meId={session.participantId}
+        {extremes}
+      />
+    {/if}
+  </div>
+
+  <div class="ground">
       <div class="controls">
         {#if session.isHost}
           {#if room?.revealed}
@@ -264,11 +291,6 @@
           </span>
         {/if}
       </div>
-    </div>
-
-    {#if room?.revealed && room.stats}
-      <Results stats={room.stats} />
-    {/if}
 
     {#if session.observers.length > 0}
       <p class="observers muted">
@@ -281,7 +303,7 @@
   </div>
 
   {#if session.me?.role === 'player'}
-    <footer bind:offsetHeight={deckHeight}>
+    <footer class={{ revealed: room?.revealed }} bind:offsetHeight={deckHeight}>
       <Deck
         deck={room?.deck ?? []}
         selected={session.myVote}
@@ -306,30 +328,43 @@
   /* --- gate --- */
   .gate {
     flex: 1;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     padding: var(--space-6);
+  }
+
+  /* Pisa na borda do cartão, que faz as vezes de chão. */
+  .newcomer {
+    width: 120px;
   }
 
   .gate-card {
     width: 100%;
-    max-width: 360px;
-    padding: var(--space-8);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    max-width: 400px;
+    padding: var(--space-6) var(--space-8) var(--space-8);
+    background: var(--color-ground);
     border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-lg);
   }
 
   .gate-card h1 {
-    font-size: 20px;
+    font-size: 28px;
+  }
+
+  .gate-card .input,
+  .gate-card .role {
+    background: var(--color-surface);
+  }
+
+  .gate-card .label {
+    color: var(--color-text);
   }
 
   .room-code {
     margin: var(--space-1) 0 var(--space-6);
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    letter-spacing: 0.16em;
+    font-size: var(--text-body);
+    letter-spacing: 0.12em;
     color: var(--color-brand);
   }
 
@@ -347,14 +382,14 @@
     padding: var(--space-2) 10px;
     text-align: left;
     border-radius: var(--radius-md);
-    border: 1px solid var(--color-border-strong);
-    font-size: 13px;
+    border: 2px solid transparent;
+    font-size: 14px;
     line-height: 1.4;
     transition: border-color 0.15s ease;
   }
 
   .role:hover {
-    border-color: #4a4a4a;
+    border-color: var(--color-text-muted);
   }
 
   .role.active {
@@ -363,8 +398,9 @@
 
   .full {
     width: 100%;
-    padding: 10px var(--space-4);
-    font-size: var(--text-small);
+    padding: 12px var(--space-4);
+    border-radius: 999px;
+    font-size: 18px;
   }
 
   /* --- header --- */
@@ -409,10 +445,9 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-family: var(--font-mono);
     font-size: 13px;
     letter-spacing: 0.14em;
-    color: var(--color-gray-400);
+    color: var(--color-text-muted);
   }
 
   .header-actions {
@@ -426,7 +461,7 @@
     align-items: center;
     gap: var(--space-2);
     font-size: 13px;
-    color: var(--color-gray-400);
+    color: var(--color-text-muted);
   }
 
   .dot {
@@ -436,21 +471,9 @@
     background: var(--color-warning);
   }
 
-  /* Conexão ativa: é um estado positivo, logo verde. */
+  /* Conexão ativa é um estado positivo. */
   .status.online .dot {
     background: var(--color-success);
-  }
-
-  /* --- room --- */
-  .room {
-    flex: 1;
-    width: 100%;
-    max-width: 720px;
-    margin: 0 auto;
-    padding: var(--space-8) var(--space-6);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
   }
 
   .story {
@@ -483,7 +506,7 @@
   }
 
   .story-input::placeholder {
-    color: var(--color-gray-400);
+    color: var(--color-text-muted);
     font-weight: 400;
   }
 
@@ -498,40 +521,16 @@
   }
 
   .story-text.empty {
-    color: var(--color-gray-400);
+    color: var(--color-text-muted);
     font-weight: 400;
   }
 
   .round {
     flex-shrink: 0;
-    font-family: var(--font-mono);
     font-size: 12px;
     line-height: 1;
-    color: var(--color-gray-400);
+    color: var(--color-text-muted);
     white-space: nowrap;
-  }
-
-  .table {
-    padding: var(--space-8) var(--space-6) var(--space-6);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-8);
-  }
-
-  .players {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-6) var(--space-2);
-  }
-
-  .empty-table {
-    margin: 0;
-    font-size: var(--text-small);
   }
 
   .controls {
@@ -549,28 +548,9 @@
     font-size: 13px;
   }
 
-  .observers {
-    margin: 0;
-    text-align: center;
-    font-size: 13px;
-  }
-
   .host-mark {
     color: var(--color-warning);
     white-space: nowrap;
-  }
-
-  /* --- footer --- */
-  footer {
-    position: sticky;
-    bottom: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-4);
-    padding: var(--space-6);
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg);
   }
 
   .toast {
@@ -592,14 +572,134 @@
     display: none;
   }
 
-  @media (max-width: 520px) {
-    .wide-only {
-      display: none;
+  /* --- turma --- */
+  header {
+    height: 60px;
+    border-bottom: none;
+  }
+
+  .scene {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-6) 0;
+  }
+
+  .story {
+    width: 100%;
+    max-width: 900px;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .story-input,
+  .story-text {
+    flex: none;
+    width: 100%;
+    text-align: center;
+    font-size: 34px;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .round {
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  .mood {
+    margin: 0;
+    font-size: 20px;
+    text-align: center;
+  }
+
+  /* O chão onde a turma pisa; a cena termina exatamente nesta linha. */
+  .ground {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-6) var(--space-4);
+    background: var(--color-ground);
+  }
+
+  .ground .muted {
+    color: var(--color-text);
+  }
+
+  .ground .host-mark {
+    color: inherit;
+    font-weight: 600;
+  }
+
+  .controls :global(.btn) {
+    padding: 12px 30px;
+    border-radius: 999px;
+    font-size: 18px;
+  }
+
+  .controls :global(.btn:disabled) {
+    opacity: 0.55;
+  }
+
+  .waiting-host {
+    font-size: var(--text-body);
+  }
+
+  .observers {
+    margin: 0;
+    text-align: center;
+    font-size: 14px;
+  }
+
+  footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: var(--space-4) var(--space-6);
+    background: var(--color-surface);
+  }
+
+  /* Depois do reveal não há o que escolher: o baralho não cobre mais nada. */
+  footer.revealed {
+    position: static;
+  }
+
+  @media (max-width: 820px) {
+    .scene {
+      gap: var(--space-2);
+      padding: 0 var(--space-4);
     }
 
-    .narrow-only {
-      display: inline;
+    .story-input,
+    .story-text {
+      font-size: 24px;
     }
+
+    /* A pergunta inteira precisa caber em 360px. */
+    .story-input::placeholder {
+      font-size: 19px;
+    }
+
+    .mood {
+      font-size: 17px;
+    }
+
+    .ground {
+      padding: var(--space-4);
+    }
+
+    footer {
+      padding: var(--space-2) var(--space-4) var(--space-4);
+    }
+  }
+
+  @media (max-width: 520px) {
+    .wide-only { display: none; }
+    .narrow-only { display: inline; }
 
     /* Fora da vista, mas ainda lido: ali o ícone e o ponto dizem o mesmo. */
     .icon-label {
@@ -611,21 +711,7 @@
       white-space: nowrap;
     }
 
-    .brand,
-    .header-actions {
-      gap: var(--space-2);
-    }
-
-    header,
-    .room,
-    footer {
-      padding-left: var(--space-4);
-      padding-right: var(--space-4);
-    }
-
-    footer {
-      padding-top: var(--space-4);
-      padding-bottom: var(--space-4);
-    }
+    .brand, .header-actions { gap: var(--space-2); }
+    header { padding-left: var(--space-4); padding-right: var(--space-4); }
   }
 </style>

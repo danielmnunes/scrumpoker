@@ -1,6 +1,15 @@
 <script lang="ts">
   import { generateRoomCode, isValidRoomCode } from '../../shared/protocol';
+  import { COLORS } from '../lib/looks';
   import { router } from '../lib/router.svelte';
+  import Buddy from './Buddy.svelte';
+
+  // Uma turma qualquer, já com as cartas na mão.
+  const TEAM = ['1', '2', '3', '5', '8'].map((card, i) => ({
+    card,
+    body: i % 3,
+    color: COLORS[i] ?? COLORS[0],
+  }));
 
   let joinCode = $state('');
 
@@ -19,21 +28,16 @@
 
 <div class="page">
   <div class="hero">
-    <div class="cards" aria-hidden="true">
-      {#each ['1', '2', '3', '5', '8'] as value, i (value)}
-        <span class="mini" style="--i: {i}">{value}</span>
-      {/each}
-    </div>
-
     <h1>Scrum Poker</h1>
     <p class="tagline">Privacy first</p>
 
     <button class="btn btn-primary btn-lg" onclick={createRoom}>Criar sala</button>
 
-    <form class="join" onsubmit={joinRoom}>
-      <span class="divider"><span>ou entre em uma sala existente</span></span>
+    <form onsubmit={joinRoom}>
+      <label for="code">ou entre em uma sala existente</label>
       <div class="join-row">
         <input
+          id="code"
           class="input code-input"
           bind:value={joinCode}
           placeholder="CÓDIGO"
@@ -41,16 +45,19 @@
           autocapitalize="characters"
           autocomplete="off"
           spellcheck="false"
-          aria-label="Código da sala"
         />
         <button class="btn btn-default" type="submit" disabled={!canJoin}>Entrar</button>
       </div>
     </form>
   </div>
 
-  <footer>
-    © {new Date().getFullYear()} Scrum Poker
-  </footer>
+  <div class="team" aria-hidden="true">
+    {#each TEAM as buddy, i (buddy.card)}
+      <div class="member" style:--i={i}><Buddy {...buddy} mood="happy" /></div>
+    {/each}
+  </div>
+
+  <footer>© {new Date().getFullYear()} Scrum Poker</footer>
 </div>
 
 <style>
@@ -59,91 +66,46 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: var(--space-8) var(--space-6);
-    gap: var(--space-8);
   }
 
   .hero {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     width: 100%;
-    max-width: 400px;
+    max-width: 448px;
+    padding: var(--space-8) var(--space-6);
     text-align: center;
   }
 
-  .cards {
-    display: flex;
-    justify-content: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-6);
-  }
-
-  .mini {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 48px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    color: var(--color-gray-400);
-    transform: rotate(calc((var(--i) - 2) * 5deg)) translateY(calc(abs(var(--i) - 2) * 3px));
-    animation: rise 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
-    animation-delay: calc(var(--i) * 60ms);
-  }
-
-  /* A carta do meio é a única com o acento — verde marca destaque, não decora. */
-  .mini:nth-child(3) {
-    border-color: var(--color-brand);
-    color: var(--color-brand);
-  }
-
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(14px) rotate(0deg);
-    }
-  }
-
   h1 {
-    font-size: var(--text-display);
-    font-weight: 700;
-    line-height: 1.1;
-    margin-bottom: var(--space-2);
+    font-size: clamp(44px, 9vw, 72px);
+    white-space: nowrap;
+    line-height: 1;
   }
 
   .tagline {
-    color: var(--color-gray-400);
-    font-size: var(--text-small);
-    margin: 0 0 var(--space-6);
+    margin: var(--space-2) 0 var(--space-6);
+    font-size: 18px;
+    color: var(--color-text-muted);
   }
 
   .btn-lg {
-    width: 100%;
-    padding: 11px var(--space-4);
-    font-size: var(--text-body);
+    padding: 14px var(--space-4);
+    border-radius: 999px;
+    font-size: 20px;
   }
 
-  .join {
+  form {
     margin-top: var(--space-6);
   }
 
-  .divider {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-4);
-    font-size: 13px;
-    color: var(--color-gray-400);
-  }
-
-  .divider::before,
-  .divider::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: var(--color-border);
+  label {
+    display: block;
+    margin-bottom: var(--space-2);
+    font-size: 15px;
+    color: var(--color-text-muted);
   }
 
   .join-row {
@@ -152,22 +114,40 @@
   }
 
   .code-input {
-    font-family: var(--font-mono);
+    background: var(--color-surface);
+    font-size: var(--text-body);
     text-transform: uppercase;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.12em;
+  }
+
+  .team {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: clamp(6px, 2vw, 24px);
+    width: 100%;
+    padding: 0 var(--space-4);
+  }
+
+  .member {
+    flex: 0 1 clamp(100px, 20vh, 168px);
+    min-width: 0;
+    animation: rise 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) backwards;
+    animation-delay: calc(var(--i) * 70ms);
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(40%);
+    }
   }
 
   footer {
-    max-width: 400px;
+    width: 100%;
+    padding: var(--space-6);
+    background: var(--color-ground);
     text-align: center;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--color-gray-400);
-  }
-
-  @media (max-width: 480px) {
-    h1 {
-      font-size: var(--text-heading);
-    }
+    font-size: 14px;
   }
 </style>

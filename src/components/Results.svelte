@@ -1,201 +1,109 @@
 <script lang="ts">
-  import type { Stats } from '../../shared/protocol';
+  import type { Participant, Stats } from '../../shared/protocol';
 
-  let { stats }: { stats: Stats } = $props();
+  let { stats, players }: { stats: Stats; players: Participant[] } = $props();
 
-  const total = $derived(stats.distribution.reduce((sum, d) => sum + d.count, 0));
-  const peak = $derived(stats.distribution.reduce((max, d) => Math.max(max, d.count), 1));
+  const split = $derived(
+    !stats.consensus && !!stats.lowest && stats.lowest.value !== stats.highest?.value,
+  );
+
+  function names(ids: string[] = []): string {
+    return players
+      .filter((p) => ids.includes(p.id))
+      .map((p) => p.name)
+      .join(', ');
+  }
 </script>
 
-<section class="panel results">
-  <header class="head">
-    <h2>Resultado</h2>
-    {#if stats.consensus}
-      <span class="badge">Consenso · {stats.mode[0]}</span>
-    {/if}
-  </header>
-
-  <div class="bars">
-    {#each stats.distribution as item (item.value)}
-      <div class="bar">
-        <div class="track">
-          <div
-            class={['fill', { top: item.count === peak }]}
-            style="height: {(item.count / peak) * 100}%"
-          ></div>
-        </div>
-        <span class="value">{item.value}</span>
-        <span class="count muted">{item.count}</span>
+<section aria-label="Resultado">
+  {#if stats.consensus}
+    <p class="headline">Todo mundo no <strong>{stats.mode[0]}</strong>!</p>
+  {:else}
+    <dl>
+      <div>
+        <dt>Média</dt>
+        <dd>{stats.average ?? '—'}</dd>
       </div>
-    {/each}
-  </div>
-
-  <dl class="figures">
-    <div>
-      <dt>Média</dt>
-      <dd>{stats.average ?? '—'}</dd>
-    </div>
-    <div>
-      <dt>Mediana</dt>
-      <dd>{stats.median ?? '—'}</dd>
-    </div>
-    <div>
-      <dt>Mais votado</dt>
-      <dd>{stats.mode.join(' / ') || '—'}</dd>
-    </div>
-    <div>
-      <dt>Votos</dt>
-      <dd>{total}</dd>
-    </div>
-  </dl>
-
-  {#if !stats.consensus && stats.lowest && stats.highest && stats.lowest.value !== stats.highest.value}
-    <p class="hint muted">
-      Maior divergência entre <span class="low">{stats.lowest.value}</span> e
-      <span class="high">{stats.highest.value}</span>. Comecem a discussão por aí.
-    </p>
+      <div>
+        <dt>Mediana</dt>
+        <dd>{stats.median ?? '—'}</dd>
+      </div>
+      <div>
+        <dt>Mais votado</dt>
+        <dd>{stats.mode.join(' / ') || '—'}</dd>
+      </div>
+    </dl>
+    {#if split}
+      <!-- Dizer quem começa poupa o silêncio de depois do reveal. -->
+      <p class="hint">
+        Quem explica primeiro: {names(stats.lowest?.participantIds)} ({stats.lowest?.value}) e
+        {names(stats.highest?.participantIds)} ({stats.highest?.value})
+      </p>
+    {/if}
   {/if}
 </section>
 
 <style>
-  .results {
-    padding: var(--space-6);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-6);
+  section {
+    padding: var(--space-4) var(--space-8);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    text-align: center;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    min-height: 24px;
-  }
-
-  h2 {
+  .headline {
     margin: 0;
-    font-size: var(--text-body);
+    font-size: 28px;
     font-weight: 600;
     line-height: 1.2;
   }
 
-  .badge {
-    padding: 2px 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--color-brand);
-    color: var(--color-brand);
-    font-family: var(--font-mono);
-    font-size: 12px;
+  .headline strong {
+    font-size: 48px;
   }
 
-  .bars {
+  dl {
     display: flex;
-    align-items: flex-end;
-    justify-content: flex-start;
-    gap: var(--space-4);
-    min-height: 108px;
-  }
-
-  .bar {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-1);
-    /* Encolhe no celular: com o baralho todo votado, 11 barras não cabem. */
-    flex: 0 1 40px;
-    min-width: 0;
-  }
-
-  .track {
-    width: 100%;
-    height: 80px;
-    display: flex;
-    align-items: flex-end;
-    border-radius: var(--radius-sm);
-    background: var(--color-bg);
-    border: 1px solid var(--color-border-subtle);
-    overflow: hidden;
-  }
-
-  .fill {
-    width: 100%;
-    background: var(--color-border-strong);
-    animation: grow 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
-    transform-origin: bottom;
-  }
-
-  .fill.top {
-    background: var(--color-brand);
-  }
-
-  @keyframes grow {
-    from {
-      transform: scaleY(0);
-    }
-  }
-
-  .value {
-    font-family: var(--font-mono);
-    font-size: var(--text-code);
-    font-weight: 600;
-  }
-
-  .count {
-    font-size: 12px;
-  }
-
-  .figures {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: var(--space-4);
+    justify-content: center;
+    gap: var(--space-8);
     margin: 0;
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--color-border);
-  }
-
-  .figures div {
-    text-align: center;
   }
 
   dt {
-    font-size: 12px;
-    color: var(--color-gray-400);
+    font-size: 15px;
+    line-height: 1.2;
+    color: var(--color-text-muted);
   }
 
   dd {
-    margin: var(--space-1) 0 0;
-    font-family: var(--font-mono);
-    font-size: 20px;
+    margin: 0;
+    font-size: 36px;
     font-weight: 600;
+    line-height: 1.2;
   }
 
   .hint {
-    margin: 0;
-    text-align: center;
-    font-size: 13px;
+    max-width: 60ch;
+    margin: var(--space-2) 0 0;
+    font-size: var(--text-body);
+    line-height: 1.4;
   }
 
-  .low,
-  .high {
-    font-family: var(--font-mono);
-  }
-
-  .low {
-    color: var(--color-warning);
-  }
-
-  .high {
-    color: var(--color-error);
-  }
-
-  @media (max-width: 520px) {
-    .bars {
-      gap: var(--space-1);
+  @media (max-width: 820px) {
+    section {
+      padding: var(--space-2) var(--space-4);
     }
 
-    .figures {
-      grid-template-columns: repeat(2, 1fr);
+    dl {
+      gap: var(--space-6);
+    }
+
+    dd {
+      font-size: 26px;
+    }
+
+    .hint {
+      font-size: 14px;
     }
   }
 </style>

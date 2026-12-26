@@ -2,185 +2,131 @@
 
 ## Overview
 
-Interface dark-first construída sobre o sistema da Supabase: quase-preto como
-tela, superfícies monocromáticas e um único acento verde reservado a estados
-positivos ou ativos. A profundidade vem do contraste das bordas, não de sombras.
+A sala é uma cena: céu, gramado e a turma. Cada pessoa é um personagem que
+pensa, vota e levanta a carta, e é olhando para eles que se entende em que pé
+está a rodada. No reveal a turma se ordena do menor para o maior voto, de modo
+que a distância entre as opiniões vira distância na tela.
 
-Dados técnicos — código da sala, valores das cartas, estatísticas — usam
-monoespaçada, o que dá à mesa de estimativas o ar de um painel de dashboard em
-vez de um jogo de tabuleiro.
+O desenho é claro e chapado, como recorte de papel. As cores vivas pertencem às
+pessoas; a interface fica em azul-marinho e branco para não disputar atenção.
 
-Os tokens ficam em [`src/app.css`](./src/app.css) como custom properties.
-Não existe modo claro.
+Os tokens ficam em [`src/app.css`](./src/app.css) como custom properties. As
+cores e silhuetas dos personagens ficam em [`src/lib/looks.ts`](./src/lib/looks.ts).
+Não existe modo escuro.
 
 ## Colors
 
-### Primary Palette
-
-| Token                  | Hex       | Uso                                        |
-| ---------------------- | --------- | ------------------------------------------ |
-| `--color-brand`        | `#3ECF8E` | Acento único: CTA primário, estados ativos |
-| `--color-brand-hover`  | `#4FDB9B` | Hover do botão primário                    |
-| `--color-brand-active` | `#34B87D` | Botão primário pressionado                 |
-| `--color-bg`           | `#1C1C1C` | Fundo da página, fundo de inputs           |
-| `--color-surface`      | `#2E2E2E` | Cartas, painéis, botões secundários        |
-| `--color-text`         | `#EDEDED` | Texto principal                            |
-| `--color-border`       | `#333333` | Borda padrão                               |
-
-### Neutral Palette
-
-| Token              | Hex       | Uso                             |
-| ------------------ | --------- | ------------------------------- |
-| `--color-gray-900` | `#1C1C1C` | Fundo base; texto sobre o verde |
-| `--color-gray-800` | `#2E2E2E` | Superfície de cartão            |
-| `--color-gray-700` | `#333333` | Bordas, divisores               |
-| `--color-gray-400` | `#999999` | Texto secundário, placeholders  |
-| `--color-gray-100` | `#EDEDED` | Texto principal                 |
-
-### Border Hierarchy
-
-A elevação é comunicada por contraste de borda. Três níveis, do discreto ao
-proeminente:
+### Cena e interface
 
 | Token                   | Hex       | Uso                                                     |
 | ----------------------- | --------- | ------------------------------------------------------- |
-| `--color-border-subtle` | `#242424` | Quase invisível: fundo de barras, divisões internas     |
-| `--color-border`        | `#333333` | Padrão: painéis, cartas, cabeçalho, rodapé              |
-| `--color-border-strong` | `#393939` | Proeminente: inputs, botões secundários, carta revelada |
-| —                       | `#4A4A4A` | Apenas hover de controles secundários                   |
+| `--color-bg`            | `#CFE8F5` | Céu: fundo da página                                    |
+| `--color-ground`        | `#8FD19E` | Chão: faixa de ações, rodapé da home, cartão de entrada |
+| `--color-surface`       | `#FFFFFF` | Cartas, baralho, resultado, inputs                      |
+| `--color-text`          | `#1C2350` | Texto, traços do rosto, verso das cartas                |
+| `--color-text-muted`    | `#4C5A80` | Texto secundário sobre céu ou branco, nunca sobre chão  |
+| `--color-brand`         | `#1C2350` | Botão primário, carta escolhida, foco                   |
+| `--color-on-brand`      | `#FFFFFF` | Texto sobre `--color-brand`                             |
+| `--color-border`        | `#B4D3E4` | Borda das cartas do baralho e do botão discreto         |
+| `--color-border-strong` | `#86AEC5` | Inputs e botão secundário                               |
 
-### Semantic Colors
+### Semânticas
 
-| Token             | Hex       | Uso                                             |
-| ----------------- | --------- | ----------------------------------------------- |
-| `--color-success` | `#3ECF8E` | Conexão ativa, consenso                         |
-| `--color-error`   | `#F77374` | Toast de erro, voto mais alto na divergência    |
-| `--color-warning` | `#F4BD50` | Reconexão, host, voto mais baixo na divergência |
+| Token             | Hex       | Uso                                |
+| ----------------- | --------- | ---------------------------------- |
+| `--color-success` | `#13805A` | Conexão ativa                      |
+| `--color-warning` | `#8F5200` | Reconexão                          |
+| `--color-error`   | `#B8263F` | Aviso de erro                      |
+| `--color-low`     | `#FFB020` | Contorno da carta de menor voto    |
+| `--color-high`    | `#E2405A` | Contorno da carta de maior voto    |
+
+### Personagens
+
+Oito cores e três silhuetas. `assignLooks()` as deriva do id de cada pessoa, e
+não da posição na lista: todos os navegadores chegam ao mesmo resultado, e quando
+alguém sai quase ninguém muda de cor. A cor é só reconhecimento, nunca
+significado; por isso pode se repetir a partir da nona pessoa.
 
 ## Typography
 
-| Papel   | Token            | Família         | Tamanho | Peso | Entrelinha |
-| ------- | ---------------- | --------------- | ------- | ---- | ---------- |
-| Display | `--text-display` | Inter           | 48px    | 700  | 1.1        |
-| Heading | `--text-heading` | Inter           | 32px    | 600  | 1.2        |
-| Body    | `--text-body`    | Inter           | 16px    | 400  | 1.6        |
-| Small   | `--text-small`   | Inter           | 14px    | 400  | 1.5        |
-| Code    | `--text-code`    | Source Code Pro | 14px    | 400  | 1.6        |
+Fredoka em tudo, servida pelo próprio domínio a partir de
+[`src/fonts.css`](./src/fonts.css), só com o subconjunto latino.
 
-Famílias em `--font-sans` e `--font-mono`, servidas pelo próprio domínio a partir
-de [`src/fonts.css`](./src/fonts.css), só com os subconjuntos latinos.
+| Papel                 | Tamanho            | Peso |
+| --------------------- | ------------------ | ---- |
+| Título da home        | 44 a 72px          | 600  |
+| Story                 | 34px (24 celular)  | 600  |
+| Números do resultado  | 36px (26 celular)  | 600  |
+| Cartas do baralho     | 28px (20 celular)  | 600  |
+| Nome das pessoas      | 17px (14 celular)  | 500  |
+| Corpo                 | 16px               | 400  |
+| Apoio                 | 14px               | 400  |
 
-**Monoespaçada se aplica a:** código da sala, valores das cartas (baralho e
-participantes), média/mediana/moda, contador de rodadas, badge de consenso.
-Nunca a texto corrido.
+## Spacing, radius e elevação
 
-## Spacing
-
-| Token       | Valor | Uso                                  |
-| ----------- | ----- | ------------------------------------ |
-| `--space-1` | 4px   | Gaps de ícones e nomes               |
-| `--space-2` | 8px   | Gap entre cartas, padding de listas  |
-| `--space-4` | 16px  | Padding de botões, gaps do cabeçalho |
-| `--space-6` | 24px  | Gaps de seção, padding de painéis    |
-| `--space-8` | 32px  | Padding da mesa, margens de página   |
-
-## Border Radius
-
-| Token         | Valor | Uso                                |
-| ------------- | ----- | ---------------------------------- |
-| `--radius-sm` | 4px   | Badges, cartas decorativas, barras |
-| `--radius-md` | 6px   | Botões, inputs, toast              |
-| `--radius-lg` | 8px   | Cartas de jogo, painéis            |
-| `--radius-xl` | 12px  | Cartão de entrada na sala          |
-
-## Elevation
-
-| Nível         | Valor                        | Uso                       |
-| ------------- | ---------------------------- | ------------------------- |
-| `--shadow-sm` | `0 1px 3px rgba(0,0,0,0.3)`  | Reservado                 |
-| `--shadow-md` | `0 4px 16px rgba(0,0,0,0.4)` | Toast de erro             |
-| `--shadow-lg` | `0 8px 32px rgba(0,0,0,0.5)` | Cartão de entrada na sala |
-
-Sombras **só** em elementos que flutuam sobre o conteúdo. Tudo que está no fluxo
-— painéis, cartas, cabeçalho — usa borda.
+- Espaços: `--space-1` 4px, `--space-2` 8px, `--space-4` 16px, `--space-6` 24px,
+  `--space-8` 32px.
+- Raios: `--radius-sm` 8px, `--radius-md` 14px, `--radius-lg` 16px (cartas),
+  `--radius-xl` 28px (resultado, entrada). Ação principal é uma pílula.
+- `--shadow-md` é a única sombra e só o aviso de erro a usa. Todo o resto é
+  chapado: quem separa os planos é a cor.
 
 ## Components
 
-### Button
+### Buddy
 
-Três variantes, altura ~34px, `--radius-md`, texto 14px.
+O personagem, em um viewBox de 100×120 com os pés em y=120. É só desenho
+(`aria-hidden`): quem o usa diz em texto o que a cena mostra.
 
-- `.btn-primary` — fundo verde, texto `#1C1C1C`, peso 600. Uma só por tela.
-- `.btn-default` — fundo `--color-surface`, borda `--color-border-strong`.
-  O hover altera apenas a borda para `#4A4A4A`.
-- `.btn-ghost` — transparente, borda `--color-border`, texto secundário.
-- `.btn-sm` — variante compacta (4px 10px, 13px).
+| Humor      | Quando                         | Rosto                      |
+| ---------- | ------------------------------ | -------------------------- |
+| `thinking` | Ainda não votou                | Olha para cima             |
+| `happy`    | Votou                          | Olha para a frente e sorri |
+| `idle`     | Cartas reveladas, sem voto     | Boca reta                  |
+| `away`     | Desconectado                   | Olhos fechados, esmaecido  |
 
-### Input
+A carta fica na mão, ao lado, para não tapar o rosto: azul quando virada, branca
+com o valor quando revelada, com contorno `low` ou `high` nos extremos.
 
-Fundo `--color-bg` (mais escuro que a superfície ao redor), borda
-`--color-border-strong`, `--radius-md`. No foco a borda passa a verde — sem
-glow, sem box-shadow.
+### Crowd
 
-### Panel
+A turma sempre termina na linha do chão. A largura de cada um acompanha a tela
+(116 a 176px) e cai para 84px a partir de dez pessoas; no celular, 76 e 56px.
+Nomes usam até duas linhas antes de cortar, e o `title` mostra o nome inteiro.
 
-`.panel` — fundo `--color-surface`, borda `--color-border`, `--radius-lg`.
-Base da mesa de estimativas e do painel de resultados.
+### Resultado
 
-### Carta de participante
-
-62×88px, `--radius-lg`, flip 3D em `rotateY` com delay escalonado de 55 ms por
-posição.
-
-- Sem votar: superfície com borda padrão e reticências cinzas.
-- Votou: borda verde e um anel verde — estado ativo, sem revelar o valor.
-- Revelada: face de trás com borda `--color-border-strong` e o valor em mono.
-- Extremos: borda e valor em `warning` (mais baixo) ou `error` (mais alto).
+Cartão branco no céu com média, mediana e mais votado. Havendo divergência, diz
+quem explica primeiro: as pessoas do menor e do maior voto. No consenso, tudo
+isso dá lugar a "Todo mundo no 5!".
 
 ### Baralho
 
-52×74px, `--radius-lg`, mono 18px. O hover levanta 6px e reforça a borda; a
-carta selecionada preenche de verde com texto escuro e levanta 12px.
+Faixa branca abaixo do chão, presa ao rodapé enquanto se vota. Depois do reveal
+ela se solta, para não cobrir a cena. A carta escolhida fica azul e sobe 12px.
 
-### Cabeçalho da sala
+### Entrada
 
-48px de altura, borda inferior. Logo, divisor de 1px, código em mono e indicador
-de conexão (ponto de 6px: verde conectado, `warning` reconectando). Até 520px
-ficam o ícone, o código, o ponto e rótulos curtos nos botões.
+O personagem aparece sem cor, porque ela só é definida quando a pessoa entra.
+Pensa até o nome ser digitado, e só segura uma carta se for votar.
 
-### Painel de resultados
+### Aviso de erro
 
-Barras verticais sobre fundo `--color-bg` com borda `--color-border-subtle`; a
-barra mais votada preenche de verde, as demais em `--color-border-strong`.
-Métricas em grade de 4 com valores em mono 20px.
-
-### Toast
-
-Fixo na parte de baixo, logo acima do baralho para não cobrir as cartas.
-Superfície com borda e texto em `--color-error`, `--shadow-md`. Some sozinho
-depois de 6 s.
+Flutua acima do baralho, para não cobrir as cartas, e some sozinho em 6 s.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Manter contraste de pelo menos 4,5:1 em texto pequeno, medido sobre
-  `--color-surface` (o pior caso)
-- Dizer também em texto (`.visually-hidden`) o que só a cor ou um ícone mostra
-- Usar o verde apenas para estados positivos ou ativos: CTA primário, carta
-  selecionada, quem já votou, consenso, conexão estabelecida
-- Comunicar profundidade pelo contraste das bordas, subindo na hierarquia
-  `subtle → padrão → strong`
-- Usar monoespaçada em todos os dados técnicos e numéricos
-- No hover de controles secundários, alterar a borda e deixar o fundo quieto
+- Manter contraste de pelo menos 4,5:1 em texto pequeno
+- Dizer também em texto (`.visually-hidden`) o que o rosto, a carta ou a cor mostram
 - Manter uma única ação primária por tela
+- Fazer os personagens pisarem em alguma coisa: chão ou borda do cartão
 
 ### Don't
 
-- Não usar o verde em ações destrutivas nem para sinalizar divergência — essa é
-  a leitura de `error` e `warning`
-- Não clarear nenhum fundo acima de `#2E2E2E`
-- Não aplicar sombras a elementos no fluxo
-- Não adicionar glow ou anel de foco colorido em inputs — a borda verde basta
-- Não usar fontes serifadas
-- Não introduzir modo claro
+- Não usar as cores dos personagens em botões, estados ou gráficos
+- Não usar `--color-text-muted` sobre `--color-ground`: o contraste não chega lá
+- Não usar `--color-low` nem `--color-high` como cor de texto
+- Não dar expressão triste ou de bronca a quem não votou ou divergiu
+- Não acrescentar sombras a elementos no fluxo

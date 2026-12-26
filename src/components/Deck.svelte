@@ -34,13 +34,12 @@
   }
 
   .card {
-    width: 52px;
-    height: 74px;
+    flex: 0 1 76px;
+    height: 92px;
     border-radius: var(--radius-lg);
-    border: 1px solid var(--color-border);
+    border: 3px solid var(--color-border);
     background: var(--color-surface);
-    font-family: var(--font-mono);
-    font-size: 18px;
+    font-size: 28px;
     font-weight: 600;
     transition:
       transform 0.14s cubic-bezier(0.3, 1.4, 0.5, 1),
@@ -51,32 +50,32 @@
 
   .card:hover:not(:disabled) {
     transform: translateY(-6px);
-    border-color: var(--color-border-strong);
+    border-color: var(--color-brand);
   }
 
   /* Carta escolhida = estado ativo. */
   .card.selected {
     background: var(--color-brand);
     border-color: var(--color-brand);
-    color: var(--color-gray-900);
+    color: var(--color-on-brand);
     transform: translateY(-12px);
   }
 
   .card:disabled {
-    opacity: 0.35;
+    opacity: 0.45;
     cursor: not-allowed;
   }
 
-  @media (max-width: 520px) {
+  @media (max-width: 820px) {
     /* Seis cartas por linha mesmo em 320px: o baralho todo em duas linhas. */
     .deck {
       gap: var(--space-1);
     }
 
     .card {
-      width: 44px;
-      height: 62px;
-      font-size: 16px;
+      flex-basis: calc((100% - 5 * var(--space-1)) / 6);
+      height: 56px;
+      font-size: 20px;
     }
   }
 </style>

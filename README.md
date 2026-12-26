@@ -12,7 +12,7 @@ Sem cadastro, sem banco de dados, e hospedável a custo zero.
 | Estado     | Durable Objects (SQLite)       | Uma sala = um objeto: sem races, sem Redis, sem coordenação entre instâncias             |
 | Transporte | WebSockets com Hibernation API | Conexões abertas não custam duração enquanto ninguém fala                                |
 
-Bundle do cliente: **~65 kB / 25 kB gzip**, mais ~68 kB de fontes.
+Bundle do cliente: **~72 kB / 28 kB gzip**, mais ~29 kB de fonte.
 
 ## Rodando localmente
 
@@ -57,7 +57,7 @@ shared/protocol.ts    Tipos e mensagens compartilhados entre cliente e servidor
 worker/index.ts       Worker: valida o código e encaminha para o Durable Object
 worker/room.ts        A sala. Estado, votos, estatísticas, host, hibernação
 src/lib/session.svelte.ts   Cliente WebSocket com reconexão automática
-src/components/       Home, Room, Deck, PlayerCard, Results
+src/components/       Home, Room, InvalidRoom, Crowd, Buddy, Deck, Results
 ```
 
 Para o sistema visual, veja [DESIGN.md](./DESIGN.md).

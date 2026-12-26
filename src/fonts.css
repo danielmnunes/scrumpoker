@@ -1,35 +1,10 @@
-/**
- * Fontes servidas pelo próprio domínio: um CDN externo receberia o IP de cada
- * visitante, o que contradiz o "Privacy first" da home.
- *
- * Só os subconjuntos latinos, em vez do CSS pronto dos pacotes: ele inclui um
- * "extra" que baixaria mais de 100 kB por causa de `★` e trocaria o emoji `☕`
- * por um glifo monocromático. Outros alfabetos caem na fonte do sistema.
- */
-
+/* Servida pelo próprio domínio, só com o subconjunto latino. */
 @font-face {
-  font-family: 'Inter Variable';
-  font-weight: 100 900;
+  font-family: 'Fredoka Variable';
+  font-weight: 300 700;
   font-display: swap;
-  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2') format('woff2');
   unicode-range:
     U+20-7E, U+A0-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+2013-2014, U+2018-201A, U+201C-201E,
     U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2212;
-}
-
-@font-face {
-  font-family: 'Inter Variable';
-  font-weight: 100 900;
-  font-display: swap;
-  src: url('@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2') format('woff2');
-  unicode-range: U+100-130, U+132-151, U+154-24F, U+1E00-1EFF;
-}
-
-@font-face {
-  font-family: 'Source Code Pro Variable';
-  font-weight: 200 900;
-  font-display: swap;
-  src: url('@fontsource-variable/source-code-pro/files/source-code-pro-latin-wght-normal.woff2')
-    format('woff2');
-  unicode-range: U+20-7E, U+A0-FF, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2212;
 }
