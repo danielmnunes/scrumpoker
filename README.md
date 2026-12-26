@@ -12,7 +12,7 @@ Sem cadastro, sem banco de dados, e hospedável a custo zero.
 | Estado     | Durable Objects (SQLite)       | Uma sala = um objeto: sem races, sem Redis, sem coordenação entre instâncias             |
 | Transporte | WebSockets com Hibernation API | Conexões abertas não custam duração enquanto ninguém fala                                |
 
-Bundle do cliente: **~72 kB / 28 kB gzip**, mais ~29 kB de fonte.
+Bundle do cliente: **~77 kB / 29 kB gzip**, mais ~29 kB de fonte.
 
 ## Rodando localmente
 
@@ -57,7 +57,8 @@ shared/protocol.ts    Tipos e mensagens compartilhados entre cliente e servidor
 worker/index.ts       Worker: valida o código e encaminha para o Durable Object
 worker/room.ts        A sala. Estado, votos, estatísticas, host, hibernação
 src/lib/session.svelte.ts   Cliente WebSocket com reconexão automática
-src/components/       Home, Room, InvalidRoom, Crowd, Buddy, Deck, Results
+src/components/       Home, Room, InvalidRoom, Crowd, Buddy, AvatarPicker,
+                      AvatarDialog, Deck, Results
 ```
 
 Para o sistema visual, veja [DESIGN.md](./DESIGN.md).
@@ -93,6 +94,9 @@ protegendo isso.
   conduz a sala; o titular recupera o cargo se voltar em até 30 s.
 - **Resultado.** Votos e estatísticas são congelados no reveal: não mudam se
   alguém sair ou virar observador durante a discussão.
+- **Avatar.** Formato e cor escolhidos ficam no `localStorage` e valem para todas
+  as salas abertas naquele navegador. A sala só os recebe para mostrar aos outros
+  e os esquece quando esvazia.
 - **Limites.** Até 50 participantes por sala.
 - **Privacidade.** Nada é carregado de terceiros, nem as fontes. A CSP em
   `public/_headers` impede que isso mude sem querer.

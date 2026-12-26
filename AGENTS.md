@@ -68,10 +68,10 @@ Svelte 5 runes, no framework router or store library:
 
 - `src/lib/router.svelte.ts` — ~15-line router; `App.svelte` matches `/r/:CODE` and renders `Room`, otherwise `Home`.
 - `src/lib/session.svelte.ts` — `RoomSession` owns the socket, exponential-backoff reconnect, ping timer, and all reactive state (`$state` fields plus derived getters like `me`, `isHost`, `everyoneVoted`). Components read from a session instance; they don't open sockets themselves.
-- `src/components/` — `Home`, `Room`, `InvalidRoom`, `Crowd` (everyone in the room), `Buddy` (one character, drawing only), `Deck`, `Results`.
-- `src/lib/looks.ts` — character colors and shapes, derived from participant ids on the client so the server never deals with appearance.
+- `src/components/` — `Home`, `Room`, `InvalidRoom`, `Crowd` (everyone in the room), `Buddy` (one character, drawing only), `AvatarPicker` (used by the join form and by `AvatarDialog`), `Deck`, `Results`.
+- `src/lib/looks.ts` — how characters look. `Participant.avatar` carries only what the person picked (`null` = not picked); `assignLooks()` fills the rest from the participant id, on the client and as if nobody had picked anything, so one person's choice never changes someone else's character. Shape and color names are stored in browsers: never rename or remove one lightly, and note that `readAvatar()` drops unknown values instead of rejecting the message.
 
-Per-room `sessionStorage` keys: `sp:token:` (identity proof), `sp:me:` (name and role, lets `resume()` skip the form after F5; removed by `leave()`), `sp:choice:` (last pick, so the highlight survives F5). A socket can look `OPEN` long after the network is gone, so every ping expects an answer within `PONG_TIMEOUT_MS`; `#abandon()` replaces a silent one.
+Per-room `sessionStorage` keys: `sp:token:` (identity proof), `sp:me:` (name and role, lets `resume()` skip the form after F5; removed by `leave()`), `sp:choice:` (last pick, so the highlight survives F5). Browser-wide `localStorage` keys: `sp:name` and `sp:avatar`. A socket can look `OPEN` long after the network is gone, so every ping expects an answer within `PONG_TIMEOUT_MS`; `#abandon()` replaces a silent one.
 
 `public/_headers` sets a CSP of `default-src 'self'`: any external or inline resource is blocked in production, so check there when something loads in dev but not after deploy.
 

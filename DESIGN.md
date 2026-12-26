@@ -42,10 +42,16 @@ Não existe modo escuro.
 
 ### Personagens
 
-Oito cores e três silhuetas. `assignLooks()` as deriva do id de cada pessoa, e
-não da posição na lista: todos os navegadores chegam ao mesmo resultado, e quando
-alguém sai quase ninguém muda de cor. A cor é só reconhecimento, nunca
-significado; por isso pode se repetir a partir da nona pessoa.
+Oito cores e seis formatos: arco, pílula, sino, bloco, cone e nuvem. Cada pessoa
+escolhe os seus, juntos ou só um deles. O que ela não escolher, `assignLooks()`
+deriva do id, e não da posição na lista: todos os navegadores chegam ao mesmo
+resultado, e quando alguém sai quase ninguém muda de cor.
+
+Cores podem se repetir. Elas servem só para reconhecer, nunca para significar, e
+evitar a coincidência faria a escolha de um mudar o avatar de outro.
+
+Um formato novo precisa ter os pés em y=120, ser largo o bastante para os olhos
+(x de 28 a 72 na altura deles) e tê-los acima da carta, que começa em y=75.
 
 ## Typography
 
@@ -94,6 +100,15 @@ A turma sempre termina na linha do chão. A largura de cada um acompanha a tela
 (116 a 176px) e cai para 84px a partir de dez pessoas; no celular, 76 e 56px.
 Nomes usam até duas linhas antes de cortar, e o `title` mostra o nome inteiro.
 
+O próprio personagem é um botão, marcado com um lápis, que abre o seletor.
+
+### Seletor de avatar
+
+Uma linha de formatos, já na cor atual, e uma de cores. A opção marcada tem borda
+`--color-brand`. São radios nativos, com o nome de cada opção em texto. Aparece no
+cartão de entrada e, dentro da sala, em um `<dialog>` com o personagem em cima.
+Cada clique vale na hora, para a sala inteira.
+
 ### Resultado
 
 Cartão branco no céu com média, mediana e mais votado. Havendo divergência, diz
@@ -107,8 +122,8 @@ ela se solta, para não cobrir a cena. A carta escolhida fica azul e sobe 12px.
 
 ### Entrada
 
-O personagem aparece sem cor, porque ela só é definida quando a pessoa entra.
-Pensa até o nome ser digitado, e só segura uma carta se for votar.
+O personagem fica sem cor até a pessoa escolher uma: a automática só é definida
+quando ela entra. Pensa até o nome ser digitado, e só segura uma carta se for votar.
 
 ### Aviso de erro
 

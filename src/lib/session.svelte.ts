@@ -1,5 +1,7 @@
 import {
   CLOSE_ROOM_FULL,
+  readAvatar,
+  type Avatar,
   type ClientMessage,
   type Participant,
   type Role,
@@ -31,10 +33,13 @@ function socketUrl(code: string): string {
   return `${protocol}//${location.host}/api/room/${encodeURIComponent(code)}/ws`
 }
 
-/** Dados desta aba, nesta sala: sobrevivem ao F5 e somem quando a aba fecha. */
-function load<T>(key: string): T | null {
+/** Do navegador, e não da aba: vale para todas as salas e para as próximas visitas. */
+const AVATAR_KEY = 'sp:avatar'
+
+/** Por padrão, dados desta aba, nesta sala: sobrevivem ao F5 e somem com a aba. */
+function load<T>(key: string, storage = sessionStorage): T | null {
   try {
-    return JSON.parse(sessionStorage.getItem(key) ?? 'null') as T | null
+    return JSON.parse(storage.getItem(key) ?? 'null') as T | null
   } catch {
     return null
   }
@@ -59,6 +64,8 @@ export class RoomSession {
   status = $state<ConnectionStatus>('idle')
   error = $state<string | null>(null)
   myVote = $state<string | null>(null)
+  /** Eco local da escolha: aparece na hora, mesmo antes de entrar ou offline. */
+  avatar = $state.raw<Avatar>(readAvatar(load(AVATAR_KEY, localStorage)))
 
   readonly code: string
 
@@ -181,6 +188,13 @@ export class RoomSession {
     this.#send({ type: 'rename', name })
   }
 
+  /** Sem conexão a escolha só é guardada; o próximo `join` a leva para a sala. */
+  setAvatar(avatar: Avatar): void {
+    this.avatar = avatar
+    localStorage.setItem(AVATAR_KEY, JSON.stringify(avatar))
+    this.#send({ type: 'setAvatar', avatar })
+  }
+
   dispose(): void {
     this.#disposed = true
     this.#listeners.abort()
@@ -210,6 +224,7 @@ export class RoomSession {
         type: 'join',
         name: this.#identity!.name,
         role: this.#identity!.role,
+        avatar: this.avatar,
         ...(this.#token ? { token: this.#token } : {}),
       }
       // Direto no socket: `#send` só libera ações depois do `welcome`.

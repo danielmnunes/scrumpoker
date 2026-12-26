@@ -32,7 +32,7 @@ function check(label, condition) {
   console.log(`${ok ? '  ok' : 'FAIL'}  ${label}`)
 }
 
-function connect(name, role = 'player', { code = CODE, token } = {}) {
+function connect(name, role = 'player', { code = CODE, token, avatar } = {}) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`${BASE}/api/room/${code}/ws`)
     const client = { ws, name, states: [], last: null, participantId: null, token: null, syncs: [] }
@@ -59,7 +59,7 @@ function connect(name, role = 'player', { code = CODE, token } = {}) {
     })
 
     ws.addEventListener('open', () => {
-      ws.send(JSON.stringify({ type: 'join', name, role, token }))
+      ws.send(JSON.stringify({ type: 'join', name, role, token, avatar }))
     })
     ws.addEventListener('error', reject)
     setTimeout(() => reject(new Error(`timeout ao conectar ${name}`)), 8000)
@@ -282,6 +282,46 @@ carol.ws.close()
   check('e a sala continua intacta', find(back, ana.participantId).role === 'player')
 
   for (const c of [beto, impostor, back]) c.ws.close()
+}
+
+/* --- Avatar --------------------------------------------------------- */
+{
+  const code = randomCode()
+  const same = (got, shape, color) => got?.shape === shape && got?.color === color
+  const avatarOf = (viewer, who) => find(viewer, who.participantId)?.avatar
+
+  const ana = await connect('Ana', 'player', { code, avatar: { shape: 'cone', color: 'rosa' } })
+  const beto = await connect('Beto', 'player', { code })
+  await sync(ana, beto)
+  check('o avatar escolhido chega aos outros', same(avatarOf(beto, ana), 'cone', 'rosa'))
+  check('quem não escolheu fica no automático', same(avatarOf(ana, beto), null, null))
+
+  act(ana, 'vote', { value: '5' })
+  send(ana, { type: 'setAvatar', avatar: { shape: 'nuvem', color: 'azul' } })
+  await sync(ana, beto)
+  check('trocar o avatar atualiza a sala', same(avatarOf(beto, ana), 'nuvem', 'azul'))
+  check(
+    'sem mexer no voto nem no avatar dos outros',
+    find(beto, ana.participantId).hasVoted && same(avatarOf(beto, beto), null, null),
+  )
+
+  send(ana, { type: 'setAvatar', avatar: { shape: '<svg>', color: 'verde', extra: 1 } })
+  await sync(ana, beto)
+  check(
+    'o servidor só repassa formatos e cores que conhece',
+    same(avatarOf(beto, ana), null, 'verde') && Object.keys(avatarOf(beto, ana)).length === 2,
+  )
+
+  await leave(ana, beto)
+  const back = await connect('Ana', 'player', {
+    code,
+    token: ana.token,
+    avatar: { shape: 'sino', color: 'areia' },
+  })
+  await sync(back, beto)
+  check('o avatar trocado sem conexão vale ao voltar', same(avatarOf(beto, back), 'sino', 'areia'))
+
+  for (const c of [beto, back]) c.ws.close()
 }
 
 /* --- Lotação -------------------------------------------------------- */

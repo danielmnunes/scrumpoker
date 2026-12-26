@@ -10,6 +10,31 @@ export const DEFAULT_DECK = ['0', '1', '2', '3', '5', '8', '13', '21', '34', '?'
 
 export type Role = 'player' | 'observer'
 
+/*
+ * Nomes, e não posições ou códigos de cor: a escolha fica guardada no navegador
+ * de cada um e precisa continuar valendo se a lista mudar de ordem ou de tom.
+ */
+export const AVATAR_SHAPES = ['arco', 'pilula', 'sino', 'bloco', 'cone', 'nuvem'] as const
+export const AVATAR_COLORS = [
+  'coral',
+  'amarelo',
+  'verde',
+  'azul',
+  'roxo',
+  'rosa',
+  'turquesa',
+  'areia',
+] as const
+
+export type AvatarShape = (typeof AVATAR_SHAPES)[number]
+export type AvatarColor = (typeof AVATAR_COLORS)[number]
+
+/** O que a pessoa escolheu. `null` = não escolheu, e a interface decide. */
+export interface Avatar {
+  shape: AvatarShape | null
+  color: AvatarColor | null
+}
+
 export interface Participant {
   id: string
   name: string
@@ -22,6 +47,7 @@ export interface Participant {
   vote: string | null
   /** É quem controla revelar / nova rodada / story. */
   isHost: boolean
+  avatar: Avatar
 }
 
 export interface Distribution {
@@ -72,6 +98,7 @@ export type ClientMessage =
        * sala inteira, e bastaria copiá-lo para votar no lugar de outra pessoa.
        */
       token?: string
+      avatar?: Avatar
     }
   // `round` diz a que rodada a ação se refere. Sem isso, um clique duplicado ou
   // uma mensagem atrasada agiria sobre a rodada seguinte.
@@ -82,6 +109,7 @@ export type ClientMessage =
   | { type: 'setStory'; title: string }
   | { type: 'setRole'; role: Role }
   | { type: 'rename'; name: string }
+  | { type: 'setAvatar'; avatar: Avatar }
 
 /* ------------------------------------------------------------------ */
 /* Servidor -> Cliente                                                 */
@@ -119,12 +147,18 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (typeof data !== 'object' || data === null) return null
 
-  const { type, name, role, token, value, title, round } = data as Record<string, unknown>
+  const { type, name, role, token, value, title, round, avatar } = data as Record<string, unknown>
 
   switch (type) {
     case 'join':
       if (typeof name !== 'string' || !isRole(role)) return null
-      return { type, name, role, ...(typeof token === 'string' ? { token } : {}) }
+      return {
+        type,
+        name,
+        role,
+        ...(typeof token === 'string' ? { token } : {}),
+        ...(avatar === undefined ? {} : { avatar: readAvatar(avatar) }),
+      }
     case 'vote':
       if (typeof value !== 'string' || typeof round !== 'number') return null
       return { type, value, round }
@@ -138,8 +172,23 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return isRole(role) ? { type, role } : null
     case 'rename':
       return typeof name === 'string' ? { type, name } : null
+    case 'setAvatar':
+      return { type, avatar: readAvatar(avatar) }
     default:
       return null
+  }
+}
+
+/**
+ * Aceita o que reconhece e descarta o resto, em vez de recusar tudo: um formato
+ * que deixou de existir, ainda guardado num navegador, não pode impedir ninguém
+ * de entrar na sala.
+ */
+export function readAvatar(value: unknown): Avatar {
+  const { shape, color } = (value ?? {}) as Record<string, unknown>
+  return {
+    shape: AVATAR_SHAPES.find((s) => s === shape) ?? null,
+    color: AVATAR_COLORS.find((c) => c === color) ?? null,
   }
 }
 

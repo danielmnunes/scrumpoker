@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { BODIES } from '../lib/looks';
+  import type { AvatarShape } from '../../shared/protocol';
+  import { SHAPES } from '../lib/looks';
 
   let {
-    body = 0,
+    shape = 'arco',
     color,
     mood = 'idle',
     card = null,
     edge = null,
   }: {
-    body?: number;
+    shape?: AvatarShape;
     color: string;
     /** `thinking` olha para cima, `happy` sorri, `away` fecha os olhos. */
     mood?: 'idle' | 'thinking' | 'happy' | 'away';
@@ -17,14 +18,14 @@
     edge?: 'low' | 'high' | null;
   } = $props();
 
-  const shape = $derived(BODIES[body % BODIES.length] ?? BODIES[0]);
-  const eye = $derived(shape.eye);
+  const path = $derived(SHAPES[shape].path);
+  const eye = $derived(SHAPES[shape].eye);
 </script>
 
 <!-- Só desenho: quem usa diz em texto o que a cena mostra. -->
 <div class="figure" aria-hidden="true">
   <svg viewBox="0 0 100 120" class={{ away: mood === 'away' }}>
-    <path d={shape.path} fill={color} />
+    <path d={path} fill={color} />
     {#if mood === 'away'}
       <path class="line" d="M32 {eye}h10M58 {eye}h10" />
     {:else}

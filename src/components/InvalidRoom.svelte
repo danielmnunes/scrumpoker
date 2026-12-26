@@ -6,7 +6,7 @@
 </script>
 
 <div class="page">
-  <div class="lost"><Buddy color={COLORS[3]} mood="thinking" card="?" /></div>
+  <div class="lost"><Buddy color={COLORS.azul.hex} mood="thinking" card="?" /></div>
   <h1>Código de sala inválido</h1>
   <p class="muted">
     <span class="code">{code}</span> não é o código de uma sala. Confira o link com quem o enviou ou

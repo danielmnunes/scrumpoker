@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { Role } from '../../shared/protocol';
+  import { assignLooks, COLORS } from '../lib/looks';
   import { RoomSession } from '../lib/session.svelte';
-  import Deck from './Deck.svelte';
-  import Results from './Results.svelte';
-
+  import AvatarDialog from './AvatarDialog.svelte';
+  import AvatarPicker from './AvatarPicker.svelte';
   import Buddy from './Buddy.svelte';
   import Crowd from './Crowd.svelte';
+  import Deck from './Deck.svelte';
+  import Results from './Results.svelte';
 
   let { code }: { code: string } = $props();
 
@@ -21,12 +23,22 @@
   let joined = $state(session.resume());
   let copied = $state(false);
   let deckHeight = $state(0);
+  let editingAvatar = $state(false);
 
   let storyEl = $state<HTMLInputElement>();
   let storyDraft = $state('');
   let storyTimer: ReturnType<typeof setTimeout> | undefined;
 
   const room = $derived(session.state);
+  // O próprio avatar vem da escolha local: muda no clique, sem esperar a rede.
+  const looks = $derived(
+    assignLooks(
+      session.players.map((p) =>
+        p.id === session.participantId ? { id: p.id, avatar: session.avatar } : p,
+      ),
+    ),
+  );
+  const myLook = $derived(session.participantId ? looks.get(session.participantId) : undefined);
   const canReveal = $derived(
     session.online &&
       session.isHost &&
@@ -100,6 +112,8 @@
     if (event.key === 'Tab') pointerFocus = false;
     // `repeat`: segurar a tecla revelaria e reiniciaria rodadas em sequência.
     if (event.key !== 'Enter' || event.repeat || !joined || !session.isHost) return;
+    // Com o diálogo aberto o Enter é dele, e não da rodada que está atrás.
+    if (editingAvatar) return;
 
     // Enter já aciona o controle focado; agir aqui também faria as duas coisas.
     const control =
@@ -121,10 +135,11 @@
 
 {#if !joined}
   <div class="gate">
-    <!-- Ainda sem cor: ela é sorteada para cada pessoa ao entrar. -->
+    <!-- Sem cor até escolher uma: a automática só é definida ao entrar. -->
     <div class="newcomer">
       <Buddy
-        color="var(--color-border)"
+        shape={session.avatar.shape ?? undefined}
+        color={session.avatar.color ? COLORS[session.avatar.color].hex : 'var(--color-border)'}
         mood={name.trim() ? 'happy' : 'thinking'}
         card={role === 'player' ? 'down' : null}
       />
@@ -143,6 +158,8 @@
         maxlength="32"
         autofocus
       />
+
+      <AvatarPicker avatar={session.avatar} onchange={(avatar) => session.setAvatar(avatar)} />
 
       <div class="roles" role="group" aria-label="Como participar">
         <button
@@ -254,10 +271,12 @@
     {:else}
       <Crowd
         players={session.players}
+        {looks}
         deck={room?.deck ?? []}
         revealed={room?.revealed ?? false}
         meId={session.participantId}
         {extremes}
+        onedit={() => (editingAvatar = true)}
       />
     {/if}
   </div>
@@ -313,6 +332,15 @@
     </footer>
   {/if}
 
+  {#if editingAvatar && myLook}
+    <AvatarDialog
+      avatar={session.avatar}
+      look={myLook}
+      onchange={(avatar) => session.setAvatar(avatar)}
+      onclose={() => (editingAvatar = false)}
+    />
+  {/if}
+
   {#if session.error}
     <div
       class="toast"
@@ -337,13 +365,13 @@
 
   /* Pisa na borda do cartão, que faz as vezes de chão. */
   .newcomer {
-    width: 120px;
+    width: 96px;
   }
 
   .gate-card {
     width: 100%;
     max-width: 400px;
-    padding: var(--space-6) var(--space-8) var(--space-8);
+    padding: 20px var(--space-6) var(--space-6);
     background: var(--color-ground);
     border-radius: var(--radius-xl);
   }
@@ -362,7 +390,7 @@
   }
 
   .room-code {
-    margin: var(--space-1) 0 var(--space-6);
+    margin: 0 0 var(--space-4);
     font-size: var(--text-body);
     letter-spacing: 0.12em;
     color: var(--color-brand);
@@ -372,7 +400,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-2);
-    margin: var(--space-4) 0 var(--space-6);
+    margin: var(--space-4) 0;
   }
 
   .role {
@@ -669,6 +697,14 @@
   }
 
   @media (max-width: 820px) {
+    .gate {
+      padding: var(--space-4);
+    }
+
+    .newcomer {
+      width: 80px;
+    }
+
     .scene {
       gap: var(--space-2);
       padding: 0 var(--space-4);

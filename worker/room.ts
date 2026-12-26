@@ -4,6 +4,8 @@ import {
   DEFAULT_DECK,
   numericValue,
   parseClientMessage,
+  readAvatar,
+  type Avatar,
   type ClientMessage,
   type Participant,
   type Role,
@@ -29,6 +31,7 @@ interface Member {
   token: string
   name: string
   role: Role
+  avatar: Avatar
   /** Voto da rodada atual. Nunca sai do servidor antes do reveal. */
   vote: string | null
   joinedAt: number
@@ -201,6 +204,10 @@ export class RoomDurableObject extends DurableObject<Env> {
         member.name = name
         break
       }
+      case 'setAvatar': {
+        member.avatar = msg.avatar
+        break
+      }
     }
 
     await this.persist()
@@ -269,6 +276,7 @@ export class RoomDurableObject extends DurableObject<Env> {
     if (member) {
       member.name = name
       member.disconnectedAt = null
+      if (msg.avatar) member.avatar = msg.avatar
       this.assignRole(member, msg.role)
     } else {
       if (this.room.members.length >= MAX_PARTICIPANTS) {
@@ -281,6 +289,7 @@ export class RoomDurableObject extends DurableObject<Env> {
         token: crypto.randomUUID(),
         name,
         role: msg.role,
+        avatar: msg.avatar ?? readAvatar(null),
         vote: null,
         joinedAt: Date.now(),
         disconnectedAt: null,
@@ -375,6 +384,7 @@ export class RoomDurableObject extends DurableObject<Env> {
       hasVoted: m.vote !== null,
       vote: revealed ? m.vote : null,
       isHost: m.id === hostId,
+      avatar: m.avatar,
     }))
 
     return {
@@ -488,9 +498,12 @@ function writeAttachment(ws: WebSocket, attachment: Attachment): void {
   ws.serializeAttachment(attachment)
 }
 
-/** Completa salas gravadas antes de existirem `token` e `stats`. */
+/** Completa salas gravadas antes de existirem `token`, `avatar` e `stats`. */
 function migrate(room: StoredRoom): StoredRoom {
-  for (const m of room.members) m.token ??= crypto.randomUUID()
+  for (const m of room.members) {
+    m.token ??= crypto.randomUUID()
+    m.avatar ??= readAvatar(null)
+  }
   room.stats ??= room.revealed ? computeStats(room.members, room.deck) : null
   return room
 }

@@ -5,11 +5,13 @@
   import Buddy from './Buddy.svelte';
 
   // Uma turma qualquer, já com as cartas na mão.
-  const TEAM = ['1', '2', '3', '5', '8'].map((card, i) => ({
-    card,
-    body: i % 3,
-    color: COLORS[i] ?? COLORS[0],
-  }));
+  const TEAM = [
+    { card: '1', shape: 'arco', color: COLORS.coral.hex },
+    { card: '2', shape: 'pilula', color: COLORS.amarelo.hex },
+    { card: '3', shape: 'sino', color: COLORS.verde.hex },
+    { card: '5', shape: 'nuvem', color: COLORS.azul.hex },
+    { card: '8', shape: 'cone', color: COLORS.roxo.hex },
+  ] as const;
 
   let joinCode = $state('');
 

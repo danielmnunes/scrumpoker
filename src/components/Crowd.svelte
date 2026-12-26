@@ -2,24 +2,27 @@
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Participant } from '../../shared/protocol';
-  import { assignLooks } from '../lib/looks';
+  import { COLORS, type Look } from '../lib/looks';
   import Buddy from './Buddy.svelte';
 
   let {
     players,
+    looks,
     deck,
     revealed,
     meId,
     extremes,
+    onedit,
   }: {
     players: Participant[];
+    looks: Map<string, Look>;
     deck: string[];
     revealed: boolean;
     meId: string | null;
     extremes: Record<string, 'low' | 'high'>;
+    /** Clicou no próprio personagem. */
+    onedit: () => void;
   } = $props();
-
-  const looks = $derived(assignLooks(players.map((p) => p.id)));
 
   /*
    * No reveal a turma se arruma do menor para o maior voto: a distância entre
@@ -53,6 +56,16 @@
   }
 </script>
 
+{#snippet figure(p: Participant, look = looks.get(p.id))}
+  <Buddy
+    shape={look?.shape}
+    color={look ? COLORS[look.color].hex : 'var(--color-surface)'}
+    mood={mood(p)}
+    card={revealed ? p.vote : p.hasVoted ? 'down' : null}
+    edge={extremes[p.id] ?? null}
+  />
+{/snippet}
+
 <ul class={{ dense: players.length > 9 }}>
   {#each crowd as p (p.id)}
     <li
@@ -66,14 +79,16 @@
         </span>
       {/if}
       <span class="visually-hidden">{summary(p)}</span>
-      <div class="buddy">
-        <Buddy
-          {...looks.get(p.id) ?? { body: 0, color: 'var(--color-surface)' }}
-          mood={mood(p)}
-          card={revealed ? p.vote : p.hasVoted ? 'down' : null}
-          edge={extremes[p.id] ?? null}
-        />
-      </div>
+      {#if p.id === meId}
+        <button class="buddy" aria-label="Mudar meu avatar" onclick={onedit}>
+          {@render figure(p)}
+          <svg class="pencil" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 19l1-4L15.5 5.5l3 3L9 18z" />
+          </svg>
+        </button>
+      {:else}
+        <div class="buddy">{@render figure(p)}</div>
+      {/if}
     </li>
   {/each}
 </ul>
@@ -132,7 +147,31 @@
   }
 
   .buddy {
+    position: relative;
+    display: block;
     width: var(--w);
+    padding: 0;
+  }
+
+  /* Sem ele nada indicaria que o próprio personagem é clicável. */
+  .pencil {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: clamp(20px, 20%, 30px);
+    padding: 4px;
+    border-radius: 50%;
+    background: var(--color-surface);
+    fill: var(--color-text);
+    transition: transform 0.14s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  button:hover .pencil {
+    transform: scale(1.15);
+  }
+
+  button:focus-visible {
+    border-radius: var(--radius-lg);
   }
 
   @media (max-width: 820px) {
